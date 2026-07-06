@@ -3,6 +3,7 @@ import { useLyricsStore } from '@/stores/lyrics';
 import { usePlayerStore } from '@/stores/player';
 import type { LrcLine, LyricSearchResult } from '@/utils/ipc';
 import { lyricsSearchOnline, lyricsLoadOnline, lyricsGetLines, lyricsSaveToFile } from '@/utils/ipc';
+import { logWarn } from '@/utils/logger';
 
 /**
  * Online lyrics search state + actions: keyword, results, in-flight flag, and
@@ -46,7 +47,7 @@ export function useOnlineLyricsSearch(
       if (currentFile) {
         lyricsSaveToFile(currentFile)
           .then((savedPath) => console.log('[Lyrics] Saved to', savedPath))
-          .catch(() => {}); // best-effort, ignore save errors
+          .catch(err => logWarn('歌词本地保存', err)); // best-effort, ignore save errors
       }
       return true;
     } catch (e: any) {

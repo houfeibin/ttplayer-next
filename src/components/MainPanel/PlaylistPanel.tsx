@@ -2,12 +2,31 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { listen, emitTo } from '@tauri-apps/api/event';
+import { useShallow } from 'zustand/react/shallow';
+import {
+  DndContext,
+  PointerSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  closestCenter,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { usePlayerStore } from '@/stores/player';
-import { usePlaylistStore, pathToName, type PlayMode } from '@/stores/playlist';
+import { usePlaylistStore, type PlayMode } from '@/stores/playlist';
 import {
   playIndex, removeTrack, playlistMoveItem, playlistGetPlayMode, playlistSetPlayMode,
 } from '@/utils/ipc';
 import { logWarn } from '@/utils/logger';
+import { computeMenuPosition } from '@/utils/menuPosition';
+import { menuItemStyle, menuItemHoverStyle, menuItemActiveStyle } from '@/utils/menuStyles';
+import PlaylistRow from './PlaylistRow';
+import PlaylistTabs from './PlaylistTabs';
 import styles from './PlaylistPanel.module.css';
 
 const PLAY_MODES: { value: PlayMode; label: string; icon: string }[] = [
@@ -23,10 +42,45 @@ const PLAY_MODES: { value: PlayMode; label: string; icon: string }[] = [
 const SCROLL_DEBOUNCE_MS = 500;
 
 export default function PlaylistPanel() {
-  const { items, currentIndex, playMode, removeItem, moveItem, setPlayMode } = usePlaylistStore();
+  const { items, currentIndex, playMode, removeItem, moveItem, setPlayMode } =
+    usePlaylistStore(useShallow((s) => ({
+      items: s.items,
+      currentIndex: s.currentIndex,
+      playMode: s.playMode,
+      removeItem: s.removeItem,
+      moveItem: s.moveItem,
+      setPlayMode: s.setPlayMode,
+    })));
   const state = usePlayerStore((s) => s.state);
   const listRef = useRef<HTMLDivElement>(null);
   const scrollTimerRef = useRef<number | null>(null);
+
+  // Refs for stable callbacks (avoid re-creating handlers on every state change,
+  // which would defeat React.memo on PlaylistRow).
+  const currentIndexRef = useRef(currentIndex);
+  currentIndexRef.current = currentIndex;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const itemsLengthRef = useRef(items.length);
+  itemsLengthRef.current = items.length;
+
+  // dnd-kit sensors: PointerSensor with a 5px activation distance (so a
+  // simple click to play doesn't start a drag), plus KeyboardSensor for
+  // a11y (Space to pick up, arrows to move, Space to drop).
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = items.findIndex((i) => i.path === active.id);
+    const newIndex = items.findIndex((i) => i.path === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+    moveItem(oldIndex, newIndex);
+    playlistMoveItem(oldIndex, newIndex).catch((e) => logWarn('playlistMoveItem', e));
+  }, [items, moveItem]);
 
   // ─── 播放模式下拉菜单 ───
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
@@ -99,24 +153,43 @@ export default function PlaylistPanel() {
   }, [checked]);
 
   // 当菜单打开时，计算按钮在视口中的位置，供 fixed 定位的菜单使用。
+  // 使用共享的 computeMenuPosition 工具：自动处理垂直翻转（空间不足时向上）
+  // 与水平裁剪（右侧空间不足时左移），确保菜单在任何屏幕尺寸下都完整可见。
+  const MENU_MIN_WIDTH = 160;
+  const MENU_ITEM_HEIGHT = 36;
+  const MENU_PADDING = 8;
   useEffect(() => {
     if (!modeMenuOpen || !modeBtnRef.current) {
       setModeMenuPos(null);
       return;
     }
     const rect = modeBtnRef.current.getBoundingClientRect();
-    // 菜单向下展开；若空间不足则向上展开
-    const menuHeight = PLAY_MODES.length * 36 + 8;
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const top = spaceBelow < menuHeight ? rect.top - menuHeight - 4 : rect.bottom + 4;
-    setModeMenuPos({ top, left: rect.left });
+    const menuHeight = PLAY_MODES.length * MENU_ITEM_HEIGHT + MENU_PADDING;
+    setModeMenuPos(computeMenuPosition(rect, MENU_MIN_WIDTH, menuHeight));
+  }, [modeMenuOpen]);
+
+  // 菜单打开时监听窗口尺寸变化，重新计算位置以避免遮挡。
+  useEffect(() => {
+    if (!modeMenuOpen || !modeBtnRef.current) return;
+    const recompute = () => {
+      if (!modeBtnRef.current) return;
+      const rect = modeBtnRef.current.getBoundingClientRect();
+      const menuHeight = PLAY_MODES.length * MENU_ITEM_HEIGHT + MENU_PADDING;
+      setModeMenuPos(computeMenuPosition(rect, MENU_MIN_WIDTH, menuHeight));
+    };
+    window.addEventListener('resize', recompute);
+    window.addEventListener('scroll', recompute, true);
+    return () => {
+      window.removeEventListener('resize', recompute);
+      window.removeEventListener('scroll', recompute, true);
+    };
   }, [modeMenuOpen]);
 
   // Load play mode on mount
   useEffect(() => {
     playlistGetPlayMode()
       .then((m) => setPlayMode(m as PlayMode))
-      .catch(() => {});
+      .catch(err => logWarn('播放模式读取', err));
   }, [setPlayMode]);
 
   // Scroll to the current track whenever currentIndex changes.
@@ -147,34 +220,31 @@ export default function PlaylistPanel() {
     };
   }, [currentIndex]);
 
-  const handleClick = useCallback(async (index: number) => {
-    if (index === currentIndex && (state === 'Playing' || state === 'Paused')) return;
+  const handlePlay = useCallback(async (index: number) => {
+    if (index === currentIndexRef.current && (stateRef.current === 'Playing' || stateRef.current === 'Paused')) return;
     try {
       await playIndex(index);
     } catch (e) {
       logWarn('playIndex', e);
     }
-  }, [currentIndex, state]);
+  }, []);
 
-  const handleRemove = useCallback(async (e: React.MouseEvent, index: number) => {
-    e.stopPropagation();
+  const handleRemove = useCallback(async (index: number) => {
     removeItem(index);
     await removeTrack(index);
   }, [removeItem]);
 
-  const handleMoveUp = useCallback(async (e: React.MouseEvent, index: number) => {
-    e.stopPropagation();
+  const handleMoveUp = useCallback(async (index: number) => {
     if (index === 0) return;
     moveItem(index, index - 1);
     await playlistMoveItem(index, index - 1);
   }, [moveItem]);
 
-  const handleMoveDown = useCallback(async (e: React.MouseEvent, index: number) => {
-    e.stopPropagation();
-    if (index >= items.length - 1) return;
+  const handleMoveDown = useCallback(async (index: number) => {
+    if (index >= itemsLengthRef.current - 1) return;
     moveItem(index, index + 1);
     await playlistMoveItem(index, index + 1);
-  }, [moveItem, items.length]);
+  }, [moveItem]);
 
   const handleModeSelect = useCallback(async (mode: PlayMode) => {
     setPlayMode(mode);
@@ -189,34 +259,9 @@ export default function PlaylistPanel() {
   // 当前播放模式的展示信息
   const currentMode = PLAY_MODES.find((m) => m.value === playMode) ?? PLAY_MODES[0];
 
-  // 菜单项样式：跟随皮肤/主题
-  const menuItemStyle: React.CSSProperties = {
-    display: 'block',
-    width: '100%',
-    textAlign: 'left',
-    background: 'transparent',
-    border: 'none',
-    color: 'var(--text-primary, rgba(255,255,255,0.85))',
-    fontSize: 12,
-    padding: '6px 12px',
-    borderRadius: 6,
-    cursor: 'pointer',
-    transition: 'background 0.15s, color 0.15s',
-  };
-  // 悬停态：accent 色调半透明覆盖层
-  const menuItemHoverStyle: React.CSSProperties = {
-    background: 'rgba(var(--accent-rgb, 124, 108, 240), 0.12)',
-    color: 'var(--accent-light, #C4B5FD)',
-  };
-  // 选中态：accent 色调更深覆盖层
-  const menuItemActiveStyle: React.CSSProperties = {
-    background: 'rgba(var(--accent-rgb, 124, 108, 240), 0.18)',
-    color: 'var(--accent-light, #C4B5FD)',
-    fontWeight: 600,
-  };
-
   return (
     <div className={styles.section}>
+      <PlaylistTabs />
       <div className={styles.header}>
         <span className={styles.headerTitle}>播放列表</span>
         <div className={styles.headerRight}>
@@ -311,56 +356,33 @@ export default function PlaylistPanel() {
         </div>
       ) : (
         <div className={styles.list} ref={listRef}>
-          {items.map((item, i) => {
-            const name = pathToName(item.path);
-            const isCurrent = i === currentIndex;
-            const isChecked = checked.has(item.path);
-            return (
-              <div
-                key={item.path}
-                data-index={i}
-                className={`${styles.row} ${isCurrent ? styles.active : ''}`}
-                onClick={() => (selectMode ? toggleCheck(item.path) : handleClick(i))}
-                title={item.path}
-              >
-                <div className={styles.rowInfo}>
-                  {selectMode ? (
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleCheck(item.path)}
-                      onClick={(e) => e.stopPropagation()}
-                      style={{ accentColor: 'var(--accent)' }}
-                    />
-                  ) : (
-                    <span className={styles.index}>{i + 1}</span>
-                  )}
-                  <span className={styles.dotIndicator}></span>
-                  <span className={styles.name}>{name}</span>
-                  <span className={styles.formatTag}>{item.format}</span>
-                </div>
-                <div className={styles.actions}>
-                  <button
-                    className={styles.iconBtn}
-                    onClick={(e) => handleMoveUp(e, i)}
-                    disabled={i === 0}
-                    title="上移"
-                  >↑</button>
-                  <button
-                    className={styles.iconBtn}
-                    onClick={(e) => handleMoveDown(e, i)}
-                    disabled={i === items.length - 1}
-                    title="下移"
-                  >↓</button>
-                  <button
-                    className={styles.removeBtn}
-                    onClick={(e) => handleRemove(e, i)}
-                    title="移除"
-                  >✕</button>
-                </div>
-              </div>
-            );
-          })}
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={items.map((i) => i.path)}
+              strategy={verticalListSortingStrategy}
+            >
+              {items.map((item, i) => (
+                <PlaylistRow
+                  key={item.path}
+                  item={item}
+                  index={i}
+                  isCurrent={i === currentIndex}
+                  isChecked={checked.has(item.path)}
+                  isSelectMode={selectMode}
+                  isLast={i === items.length - 1}
+                  onPlay={handlePlay}
+                  onRemove={handleRemove}
+                  onMoveUp={handleMoveUp}
+                  onMoveDown={handleMoveDown}
+                  onToggleCheck={toggleCheck}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
         </div>
       )}
     </div>

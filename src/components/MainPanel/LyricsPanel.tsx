@@ -132,7 +132,7 @@ export default function LyricsPanel({
         </div>
         <div className={styles.searchResults}>
           {lyricsError && (
-            <div className={styles.emptyHint} style={{ color: '#f87171' }}>{lyricsError}</div>
+            <div className={styles.emptyHint} style={{ color: 'var(--color-danger)' }}>{lyricsError}</div>
           )}
           {onlineResults.length === 0 && !isSearching && !lyricsError && (
             <div className={styles.emptyHint}>输入关键词搜索在线歌词</div>

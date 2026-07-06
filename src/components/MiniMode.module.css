@@ -147,5 +147,5 @@
 
 .winCloseBtn:hover {
   background: #E94560;
-  color: #fff;
+  color: var(--text-on-accent, #fff);
 }

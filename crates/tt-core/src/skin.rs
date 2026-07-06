@@ -281,6 +281,8 @@ impl SkinManager {
         const TTPLAYER_BLUE_JSON: &str = include_str!("data/builtin-skins/ttplayer-blue/skin.json");
         const GREEN_JSON: &str = include_str!("data/builtin-skins/green/skin.json");
         const ROSE_JSON: &str = include_str!("data/builtin-skins/rose/skin.json");
+        const SUNSET_JSON: &str = include_str!("data/builtin-skins/sunset/skin.json");
+        const GOLD_JSON: &str = include_str!("data/builtin-skins/gold/skin.json");
 
         let mut map = HashMap::new();
         for (id, json) in [
@@ -288,6 +290,8 @@ impl SkinManager {
             ("ttplayer-blue", TTPLAYER_BLUE_JSON),
             ("green", GREEN_JSON),
             ("rose", ROSE_JSON),
+            ("sunset", SUNSET_JSON),
+            ("gold", GOLD_JSON),
         ] {
             match serde_json::from_str::<SkinDefinition>(json) {
                 Ok(def) => { map.insert(id.into(), def); }
@@ -517,7 +521,12 @@ impl SkinManager {
              \x20 --button-hover: {bh};\n\
              \x20 --border-radius: {br}px;\n\
              \x20 --font-title: {ft};\n\
-             \x20 --font-body: {fb};\n",
+             \x20 --font-body: {fb};\n\
+             \x20 --text-on-accent: #ffffff;\n\
+             \x20 --color-danger: #f87171;\n\
+             \x20 --color-danger-rgb: 248, 113, 113;\n\
+             \x20 --color-success: #34d399;\n\
+             \x20 --color-warning: #fbbf24;\n",
             bg_p = c.bg_primary,
             bg_s = c.bg_secondary,
             bg_t = c.bg_tertiary,
@@ -630,7 +639,12 @@ impl SkinManager {
              \x20 --border-color: #d0d0d0;\n\
              \x20 --panel-bg: #f2f2f2;\n\
              \x20 --button-bg: #e6e6e6;\n\
-             \x20 --button-hover: #d8d8d8;\n",
+             \x20 --button-hover: #d8d8d8;\n\
+             \x20 --text-on-accent: #ffffff;\n\
+             \x20 --color-danger: #dc2626;\n\
+             \x20 --color-danger-rgb: 220, 38, 38;\n\
+             \x20 --color-success: #16a34a;\n\
+             \x20 --color-warning: #d97706;\n",
             ac = c.accent,
             ac_h = c.accent_hover,
             ac_r = rgb.0,
@@ -786,13 +800,15 @@ mod tests {
     }
 
     #[test]
-    fn builtin_skins_loads_all_four() {
+    fn builtin_skins_loads_all_six() {
         let skins = SkinManager::builtin_skins();
-        assert_eq!(skins.len(), 4, "expected 4 builtin skins");
+        assert_eq!(skins.len(), 6, "expected 6 builtin skins");
         assert!(skins.contains_key("default"));
         assert!(skins.contains_key("ttplayer-blue"));
         assert!(skins.contains_key("green"));
         assert!(skins.contains_key("rose"));
+        assert!(skins.contains_key("sunset"));
+        assert!(skins.contains_key("gold"));
     }
 
     #[test]
@@ -834,7 +850,7 @@ mod tests {
         let dir = temp_skin_dir();
         let mgr = make_mgr_with_dir(dir.clone());
         let list = mgr.list_skins();
-        for id in &["default", "ttplayer-blue", "green", "rose"] {
+        for id in &["default", "ttplayer-blue", "green", "rose", "sunset", "gold"] {
             let found = list.iter().find(|s| s.id == *id);
             assert!(found.is_some(), "missing builtin skin: {}", id);
             assert!(found.unwrap().is_builtin, "{} should be builtin", id);
@@ -869,6 +885,16 @@ mod tests {
         let css = mgr.apply_skin("rose").unwrap();
         assert!(css.contains("--accent-rgb: 225, 29, 72;"));
         assert!(css.contains("--accent-light: #fda4af;"));
+
+        // sunset — accent #f59e0b → rgb 245,158,11
+        let css = mgr.apply_skin("sunset").unwrap();
+        assert!(css.contains("--accent-rgb: 245, 158, 11;"));
+        assert!(css.contains("--accent-light: #fcd34d;"));
+
+        // gold — accent #d4af37 → rgb 212,175,55
+        let css = mgr.apply_skin("gold").unwrap();
+        assert!(css.contains("--accent-rgb: 212, 175, 55;"));
+        assert!(css.contains("--accent-light: #f0e08a;"));
     }
 
     #[test]
@@ -881,7 +907,7 @@ mod tests {
 
     #[test]
     fn css_includes_light_theme_block() {
-        let mut mgr = SkinManager::new();
+        let mgr = SkinManager::new();
         let css = mgr.css_variables();
         assert!(
             css.contains("data-theme=\"light\""),
@@ -912,10 +938,10 @@ mod tests {
         let dir = temp_skin_dir();
         let mgr = make_mgr_with_dir(dir.clone());
 
-        // Directory doesn't exist yet → all 4 should be seeded.
+        // Directory doesn't exist yet → all 6 should be seeded.
         mgr.ensure_skins_on_disk().unwrap();
 
-        for id in &["default", "ttplayer-blue", "green", "rose"] {
+        for id in &["default", "ttplayer-blue", "green", "rose", "sunset", "gold"] {
             assert!(
                 dir.join(id).join("skin.json").exists(),
                 "skin '{}' should be seeded",
@@ -924,7 +950,7 @@ mod tests {
         }
 
         let list = mgr.list_skins();
-        assert_eq!(list.len(), 4);
+        assert_eq!(list.len(), 6);
         for s in &list {
             assert!(s.is_builtin, "{} should be is_builtin", s.id);
         }

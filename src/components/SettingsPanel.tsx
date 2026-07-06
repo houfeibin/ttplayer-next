@@ -350,12 +350,12 @@ export default function SettingsPanel({ onClose }: Props) {
 
               {tokenError && (
                 <div className={styles.row}>
-                  <span style={{ color: '#f87171', fontSize: 13 }}>{tokenError}</span>
+                  <span style={{ color: 'var(--color-danger)', fontSize: 13 }}>{tokenError}</span>
                 </div>
               )}
               {tokenSuccess && (
                 <div className={styles.row}>
-                  <span style={{ color: '#34d399', fontSize: 13 }}>{tokenSuccess}</span>
+                  <span style={{ color: 'var(--color-success)', fontSize: 13 }}>{tokenSuccess}</span>
                 </div>
               )}
 
@@ -410,7 +410,7 @@ export default function SettingsPanel({ onClose }: Props) {
                   >{fontsLoading ? '加载中...' : '🔄 刷新'}</button>
                 </div>
                 {fontsLoadError && (
-                  <span className={styles.muted} style={{ color: '#fbbf24' }}>{fontsLoadError}</span>
+                  <span className={styles.muted} style={{ color: 'var(--color-warning)' }}>{fontsLoadError}</span>
                 )}
               </div>
 
@@ -576,7 +576,7 @@ export default function SettingsPanel({ onClose }: Props) {
                         updateDesktop({ font_color: v });
                       } else {
                         // 非法，回滚到服务端值（触发重读）
-                        desktopLyricsGet().then(setDesktopSettings).catch(() => {});
+                        desktopLyricsGet().then(setDesktopSettings).catch(err => logWarn('桌面歌词设置读取', err));
                       }
                     }}
                     maxLength={7}

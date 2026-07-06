@@ -114,6 +114,11 @@
   border: 1px solid rgba(var(--accent-rgb, 124, 108, 240), 0.15);
 }
 
+.dragging {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  cursor: grabbing;
+}
+
 .rowInfo {
   display: flex;
   align-items: center;

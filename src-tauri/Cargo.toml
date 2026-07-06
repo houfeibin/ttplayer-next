@@ -20,6 +20,7 @@ tt-common = { path = "../crates/tt-common" }
 tt-core = { path = "../crates/tt-core" }
 tt-tags = { path = "../crates/tt-tags" }
 tt-playlist = { path = "../crates/tt-playlist" }
+tt-library = { path = "../crates/tt-library" }
 tokio.workspace = true
 parking_lot.workspace = true
 tracing.workspace = true

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useSkinStore } from '@/stores/skin';
 import { applySkin } from '@/components/SkinProvider';
 import { skinGetDir, skinDelete, skinList, skinOpenDir } from '@/utils/ipc';
+import { logWarn } from '@/utils/logger';
 import styles from './SkinSelector.module.css';
 
 const SKIN_COLORS: Record<string, string> = {
@@ -21,7 +22,7 @@ export default function SkinSelector() {
   const [deleting, setDeleting] = useState<string | null>(null);
 
   useEffect(() => {
-    skinGetDir().then(setSkinDir).catch(() => {});
+    skinGetDir().then(setSkinDir).catch(err => logWarn('皮肤目录获取', err));
   }, []);
 
   const refreshList = async () => {

@@ -3,6 +3,9 @@ import { emitTo } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/core';
 import { useLyricsStore } from '@/stores/lyrics';
+import { logWarn } from '@/utils/logger';
+import { toast } from '@/stores/toast';
+import { loadDirectionalGeometry } from '@/utils/geometry';
 
 interface DesktopLyricsApi {
   /** Toggle the desktop (always-on-top) lyrics window open/closed. */
@@ -116,34 +119,6 @@ function buildLyricsPayload(
  * the *current* window. To reach the separate `lyrics-desktop` renderer we use
  * `emitTo('lyrics-desktop', ...)` which targets that webview explicitly.
  */
-const GEOMETRY_KEY = 'ttplayer:desktop-lyrics-geometry';
-const GEOMETRY_KEY_H = 'ttplayer:desktop-lyrics-geometry-horizontal';
-const GEOMETRY_KEY_V = 'ttplayer:desktop-lyrics-geometry-vertical';
-
-interface WindowGeometry { x: number; y: number; width: number; height: number; }
-
-/**
- * 按方向读取持久化的窗口几何（逻辑坐标）。
- * 横屏和竖屏分别保存，避免互相覆盖。
- * 向后兼容：新 key 不存在时回退到旧版单一 key。
- */
-function loadGeometry(direction: string): WindowGeometry | null {
-  const key = direction === 'vertical' ? GEOMETRY_KEY_V : GEOMETRY_KEY_H;
-  try {
-    const raw = localStorage.getItem(key) ?? localStorage.getItem(GEOMETRY_KEY);
-    if (!raw) return null;
-    const g = JSON.parse(raw);
-    if (typeof g.x === 'number' && typeof g.y === 'number' &&
-        typeof g.width === 'number' && typeof g.height === 'number') {
-      return g;
-    }
-  } catch { /* ignore */ }
-  return null;
-}
-
-function saveGeometry(g: WindowGeometry) {
-  try { localStorage.setItem(GEOMETRY_KEY, JSON.stringify(g)); } catch { /* ignore */ }
-}
 
 export function useDesktopLyrics(): DesktopLyricsApi {
   const { currentIndex, progress, hasLyrics } = useLyricsStore();
@@ -176,7 +151,7 @@ export function useDesktopLyrics(): DesktopLyricsApi {
         isKaraoke: false,
         words: undefined,
         lineTimeMs: undefined,
-      }).catch(() => {});
+      }).catch(err => logWarn('桌面歌词', err));
       return;
     }
 
@@ -213,7 +188,7 @@ export function useDesktopLyrics(): DesktopLyricsApi {
       // 从而保持 visible:true，下次启动自动恢复桌面歌词窗口。
       isAppClosingRef.current = true;
       if (desktopActiveRef.current && desktopWindowRef.current) {
-        void desktopWindowRef.current.close().catch(() => {});
+        void desktopWindowRef.current.close().catch((err: unknown) => logWarn('桌面歌词', err));
         desktopWindowRef.current = null;
         desktopActiveRef.current = false;
         setDesktopLyricsActive(false);
@@ -229,7 +204,7 @@ export function useDesktopLyrics(): DesktopLyricsApi {
       desktopActiveRef.current = false;
       setDesktopLyricsActive(false);
       // 持久化关闭状态，下次启动不自动恢复
-      void invoke('desktop_lyrics_set', { visible: false }).catch(() => {});
+      void invoke('desktop_lyrics_set', { visible: false }).catch(err => { logWarn('桌面歌词关闭状态保存', err); toast.error('桌面歌词设置未能保存'); });
       return;
     }
     try {
@@ -240,7 +215,7 @@ export function useDesktopLyrics(): DesktopLyricsApi {
         const s = await invoke<{ direction: string }>('desktop_lyrics_get');
         direction = s.direction || 'horizontal';
       } catch { /* 默认 horizontal */ }
-      const saved = loadGeometry(direction);
+      const saved = loadDirectionalGeometry(direction === 'vertical' ? 'vertical' : 'horizontal');
       const win = new WebviewWindow('lyrics-desktop', {
         url: '/lyrics-desktop.html',
         title: 'TTPlayer 歌词',
@@ -261,7 +236,7 @@ export function useDesktopLyrics(): DesktopLyricsApi {
         desktopActiveRef.current = true;
         setDesktopLyricsActive(true);
         // 持久化开启状态，下次启动自动恢复
-        void invoke('desktop_lyrics_set', { visible: true }).catch(() => {});
+        void invoke('desktop_lyrics_set', { visible: true }).catch(err => logWarn('桌面歌词', err));
 
         // Immediately push the current line so the desktop window shows
         // something right away instead of "暂无歌词" until the next tick.
@@ -269,7 +244,7 @@ export function useDesktopLyrics(): DesktopLyricsApi {
           const store = useLyricsStore.getState();
           const idx = store.currentIndex;
           void emitTo('lyrics-desktop', 'lyrics-update', buildLyricsPayload(store, idx, store.progress))
-            .catch(() => {});
+            .catch(err => logWarn('桌面歌词', err));
         }
       });
       // Listen for window close (close button, Alt+F4, etc.) to sync state
@@ -280,7 +255,7 @@ export function useDesktopLyrics(): DesktopLyricsApi {
         // 应用关闭导致的销毁不持久化 visible:false（保持 true 以便下次启动恢复）；
         // 仅用户主动关闭桌面歌词窗口时才持久化 false。
         if (!isAppClosingRef.current) {
-          void invoke('desktop_lyrics_set', { visible: false }).catch(() => {});
+          void invoke('desktop_lyrics_set', { visible: false }).catch(err => logWarn('桌面歌词', err));
         }
       });
       await win.once('tauri://error', () => {
@@ -306,7 +281,7 @@ export function useDesktopLyrics(): DesktopLyricsApi {
           void toggleRef.current();
         }
       })
-      .catch(() => {});
+      .catch(err => logWarn('桌面歌词', err));
     return () => { cancelled = true; };
   }, []);
 

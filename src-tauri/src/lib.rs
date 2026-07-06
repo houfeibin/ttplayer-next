@@ -182,10 +182,20 @@ pub fn run() {
             commands::playlist::playlist_add_folder,
             commands::playlist::playlist_get_play_mode,
             commands::playlist::playlist_set_play_mode,
+            commands::playlist::playlist_list_meta,
+            commands::playlist::playlist_create,
+            commands::playlist::playlist_switch,
+            commands::playlist::playlist_delete,
+            commands::playlist::playlist_rename,
             commands::tags::tags_read,
             commands::tags::tags_write,
             commands::tags::tags_read_batch,
             commands::tags::tags_write_batch,
+            commands::library::library_scan,
+            commands::library::library_get,
+            commands::library::library_get_cover,
+            commands::library::library_get_status,
+            commands::library::library_clear,
             commands::lyrics::lyrics_load,
             commands::lyrics::lyrics_search,
             commands::lyrics::lyrics_auto_load,
@@ -227,6 +237,7 @@ pub fn run() {
                 let state = app_handle.state::<AppState>();
                 state.shutdown.store(true, Ordering::SeqCst);
                 state.playlist_saver.flush_now();
+                state.library_saver.flush_now();
                 tracing::info!("TTPlayer-Next exiting");
             }
         });

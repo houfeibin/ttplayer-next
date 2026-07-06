@@ -1,6 +1,7 @@
 import MainPanel from './components/MainPanel/MainPanel';
 import SkinProvider from './components/SkinProvider';
 import ThemeProvider from './components/ThemeProvider';
+import ToastProvider from './components/Toast/ToastProvider';
 
 function App() {
   return (
@@ -15,6 +16,7 @@ function App() {
         }}>
           <MainPanel />
         </div>
+        <ToastProvider />
       </SkinProvider>
     </ThemeProvider>
   );

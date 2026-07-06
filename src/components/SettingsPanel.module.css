@@ -232,7 +232,7 @@
   align-items: center;
   justify-content: center;
   background: var(--accent);
-  color: #fff;
+  color: var(--text-on-accent, #fff);
   border-radius: 50%;
   font-size: 10px;
   font-weight: 700;
@@ -303,7 +303,7 @@
   background: var(--accent);
   border: none;
   border-radius: 6px;
-  color: #fff;
+  color: var(--text-on-accent, #fff);
   font-size: 12px;
   cursor: pointer;
   flex-shrink: 0;

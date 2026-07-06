@@ -136,7 +136,7 @@
 
 .deleteBtn:hover {
   background: #E94560;
-  color: #fff;
+  color: var(--text-on-accent, #fff);
   opacity: 1;
 }
 
@@ -185,5 +185,5 @@
 .openDirBtn:hover {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--text-on-accent, #fff);
 }

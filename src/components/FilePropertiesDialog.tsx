@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import styles from './FilePropertiesDialog.module.css';
 
@@ -38,6 +38,7 @@ export default function FilePropertiesDialog({ filePath, onClose }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'info' | 'tags' | 'technical'>('info');
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -47,6 +48,36 @@ export default function FilePropertiesDialog({ filePath, onClose }: Props) {
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false));
   }, [filePath]);
+
+  // Focus trap + auto-focus: keep Tab focus within the dialog while open.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focusable = dialog.querySelectorAll<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    );
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    first.focus();
+    const trap = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    dialog.addEventListener('keydown', trap);
+    return () => dialog.removeEventListener('keydown', trap);
+  }, [onClose]);
 
   const renderRow = (label: string, value: string | number | undefined | null) => {
     if (value === undefined || value === null || value === '') return null;
@@ -60,24 +91,37 @@ export default function FilePropertiesDialog({ filePath, onClose }: Props) {
 
   return (
     <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className={styles.dialog}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="file-props-title"
+      >
         <div className={styles.header}>
-          <span className={styles.title}>📄 文件属性</span>
-          <button className={styles.closeBtn} onClick={onClose}>✕</button>
+          <span id="file-props-title" className={styles.title}>📄 文件属性</span>
+          <button className={styles.closeBtn} onClick={onClose} aria-label="关闭">✕</button>
         </div>
 
-        <div className={styles.tabs}>
+        <div className={styles.tabs} role="tablist">
           <button
             className={`${styles.tab} ${activeTab === 'info' ? styles.activeTab : ''}`}
             onClick={() => setActiveTab('info')}
+            role="tab"
+            aria-selected={activeTab === 'info'}
           >🎵 基本信息</button>
           <button
             className={`${styles.tab} ${activeTab === 'tags' ? styles.activeTab : ''}`}
             onClick={() => setActiveTab('tags')}
+            role="tab"
+            aria-selected={activeTab === 'tags'}
           >🏷️ 标签</button>
           <button
             className={`${styles.tab} ${activeTab === 'technical' ? styles.activeTab : ''}`}
             onClick={() => setActiveTab('technical')}
+            role="tab"
+            aria-selected={activeTab === 'technical'}
           >⚙️ 技术</button>
         </div>
 

@@ -1,24 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePlayerStore } from '@/stores/player';
+import { resolveColor } from '@/utils/colors';
 import styles from './Spectrum.module.css';
 
 const BAR_COUNT = 32;
 const TRANSITION_MS = 120;
-
-/** Resolve any CSS color expression (hex, rgb, var()) to [r, g, b]. */
-function resolveColor(expr: string): [number, number, number] {
-  const el = document.createElement('div');
-  el.style.color = expr;
-  el.style.display = 'none';
-  document.body.appendChild(el);
-  const computed = getComputedStyle(el).color;
-  document.body.removeChild(el);
-  const m = computed.match(/(\d+(?:\.\d+)?)/g);
-  if (m && m.length >= 3) {
-    return [parseFloat(m[0]), parseFloat(m[1]), parseFloat(m[2])];
-  }
-  return [124, 108, 240];
-}
 
 function lerp(a: number, b: number, t: number) {
   return Math.round(a + (b - a) * t);

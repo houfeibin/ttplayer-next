@@ -11,6 +11,8 @@ import {
   DESKTOP_LYRICS_OPACITY_DEFAULT,
   type DesktopLyricsSettings,
 } from '@/utils/ipc';
+import { getTextWidth } from '@/utils/dom';
+import { loadDirectionalGeometry, saveDirectionalGeometry } from '@/utils/geometry';
 
 interface LyricsEvent {
   text: string;
@@ -151,33 +153,6 @@ function LockIcon({ locked }: { locked: boolean }) {
       )}
     </svg>
   );
-}
-
-// ── 文本宽度测量（基于 canvas measureText，避免 DOM 回流）──
-// 用于自动调整桌面歌词窗口尺寸，确保完整显示歌词文本且无截断或溢出。
-let _measureCanvas: HTMLCanvasElement | null = null;
-function getTextWidth(text: string, font: string): number {
-  if (!_measureCanvas) _measureCanvas = document.createElement('canvas');
-  const ctx = _measureCanvas.getContext('2d');
-  if (!ctx) return text.length * 16; // 回退估算
-  ctx.font = font;
-  return Math.ceil(ctx.measureText(text).width);
-}
-
-// ── 按方向读取持久化几何（逻辑坐标）──
-// 横屏/竖屏分别保存，避免互相覆盖。向后兼容旧版单一 key。
-function loadDirectionalGeometry(dir: 'horizontal' | 'vertical') {
-  const key = `ttplayer:desktop-lyrics-geometry-${dir}`;
-  try {
-    const raw = localStorage.getItem(key) ?? localStorage.getItem('ttplayer:desktop-lyrics-geometry');
-    if (!raw) return null;
-    const g = JSON.parse(raw);
-    if (typeof g.x === 'number' && typeof g.y === 'number' &&
-        typeof g.width === 'number' && typeof g.height === 'number') {
-      return g as { x: number; y: number; width: number; height: number };
-    }
-  } catch { /* ignore */ }
-  return null;
 }
 
 function DesktopLyrics() {
@@ -326,9 +301,10 @@ function DesktopLyrics() {
           const width = Math.round(size.width / scaleFactor);
           const height = Math.round(size.height / scaleFactor);
           // 按当前显示方向选择 key，横屏/竖屏分别保存，避免互相覆盖
-          const geoKey = `ttplayer:desktop-lyrics-geometry-${displayIsVerticalRef.current ? 'vertical' : 'horizontal'}`;
-          localStorage.setItem(geoKey,
-            JSON.stringify({ x, y, width, height }));
+          saveDirectionalGeometry(
+            displayIsVerticalRef.current ? 'vertical' : 'horizontal',
+            { x, y, width, height },
+          );
         } catch { /* ignore */ }
       }, 300);
     };

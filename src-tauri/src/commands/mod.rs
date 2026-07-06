@@ -1,6 +1,7 @@
 pub mod convert;
 pub mod desktop_lyrics;
 pub mod file_props;
+pub mod library;
 pub mod lyrics;
 pub mod player;
 pub mod playlist;

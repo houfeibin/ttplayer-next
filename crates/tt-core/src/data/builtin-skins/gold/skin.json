@@ -1,0 +1,37 @@
+{
+  "name": "午夜香槟金",
+  "version": "1.0",
+  "author": "TTPlayer",
+  "description": "沉稳奢华的午夜香槟金主题",
+  "colors": {
+    "bg_primary": "#0d0d0f",
+    "bg_secondary": "#161618",
+    "bg_tertiary": "#202024",
+    "text_primary": "#e8e4d8",
+    "text_secondary": "#8a8678",
+    "highlight": "#d4af37",
+    "accent": "#d4af37",
+    "accent_hover": "#e6c84d",
+    "accent_light": "#f0e08a",
+    "progress_fill": "#d4af37",
+    "progress_bg": "#1a1a1c",
+    "border_color": "#2a2a2e",
+    "panel_bg": "#0d0d0f",
+    "button_bg": "#1a1a1c",
+    "button_hover": "#2a2a2e",
+    "spectrum_top": "#d4af37",
+    "spectrum_bottom": "#8b7029",
+    "spectrum_peak": "#f0e08a"
+  },
+  "layout": {
+    "player_width": 327,
+    "player_height": 186,
+    "border_radius": 4
+  },
+  "fonts": {
+    "title": "'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "body": "'Segoe UI', 'Microsoft YaHei', sans-serif"
+  },
+  "backgrounds": {},
+  "images": {}
+}

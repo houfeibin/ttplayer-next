@@ -22,6 +22,7 @@ export function usePlayerEvents() {
   const applyEventPayload = usePlayerStore((s) => s.applyEventPayload);
   const setItems = usePlaylistStore((s) => s.setItems);
   const setCurrentIndex = usePlaylistStore((s) => s.setCurrentIndex);
+  const loadMetas = usePlaylistStore((s) => s.loadMetas);
   const setLyricsIndex = useLyricsStore((s) => s.setCurrentIndex);
   const setLyricsProgress = useLyricsStore((s) => s.setProgress);
 
@@ -48,6 +49,9 @@ export function usePlayerEvents() {
         );
       }
     }).catch((e) => logWarn('playlist initial load', e));
+
+    // Load multi-playlist metadata for the tab bar.
+    loadMetas().catch((e) => logWarn('playlist metas load', e));
 
     crossfadeGetDuration().catch((e) => logWarn('crossfadeGetDuration', e));
 
@@ -165,5 +169,5 @@ export function usePlayerEvents() {
     }).then((fn) => { unlisten = fn; });
 
     return () => { unlisten?.(); };
-  }, [applyEventPayload, setItems, setCurrentIndex, setLyricsIndex, setLyricsProgress]);
+  }, [applyEventPayload, setItems, setCurrentIndex, loadMetas, setLyricsIndex, setLyricsProgress]);
 }

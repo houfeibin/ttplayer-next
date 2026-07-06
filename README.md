@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.1-blue">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.3.0-blue">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-1.96+-orange">
   <img alt="React" src="https://img.shields.io/badge/React-19-black">
@@ -508,6 +508,38 @@ cargo test -p tt-common -p tt-core -p tt-tags -p tt-playlist
 常用 type：`feat`（新功能）、`fix`（修复）、`refactor`（重构）、`docs`（文档）、`test`（测试）、`chore`（构建/工具）。
 
 ## 版本变更记录
+
+### v0.3.0
+
+本次发布为次版本更新，聚焦于媒体库管理能力扩展、视觉一致性深度修复、皮肤生态丰富与菜单渲染架构改进。
+
+#### 新增功能
+
+- **媒体库清空功能**：新增 `library_clear` Tauri 命令与 `ClearLibraryDialog` 二次确认对话框，支持一键清空 tracks / albums / artists / genres 全部条目。安全策略：仅移除库内索引，不删除磁盘音频文件（重新扫描即可恢复）；扫描进行中拒绝清空操作防止竞态；清空按钮在库为空或扫描中时自动禁用并显示红色警告样式；对话框展示受影响条目数量（tracks / albums / artists / genres）并提供焦点陷阱、Esc 关闭、遮罩点击关闭等无障碍交互
+- **2 套新皮肤**：内置皮肤扩展至 6 套
+  - **琥珀夕阳**（sunset）：深棕黑底 + 琥珀橙 accent，现代简约风格，大圆角 10px，Inter + JetBrains Mono 字体
+  - **午夜香槟金**（gold）：深炭灰底 + 香槟金 accent，经典风格，小圆角 4px，Segoe UI 字体
+  两套皮肤均配置了完整的频谱配色（top / bottom / peak）与显式 `accent_light`，确保亮 / 暗主题下均有协调视觉表现
+
+#### 修复的问题
+
+- **P1 危险色硬编码**：LibraryView 8 处硬编码 `#e94560` 替换为皮肤暴露的 `--color-danger` 与新增的 `--color-danger-rgb` 变量。`skin.rs` 的 `generate_css()` 新增 `--color-danger-rgb` 暴露（暗色 `248, 113, 113` / 浅色 `220, 38, 38`），ClearLibraryDialog、ScanDialog、LibraryToolbar 的危险 / 错误提示样式全面跟随皮肤主题
+- **P2 皮肤背景图未应用**：LibraryView `.container` 不读取 `--bg-panel-image` 系列变量，导致皮肤背景图在媒体库完全不显示。改为多层 `background` 简写（image + position / size + repeat + fallback color）
+- **P3 圆角不跟随皮肤**：LibraryView 硬编码圆角，不跟随 `--border-radius`。已统一为 `var(--border-radius, 16px)`，并补充 `overflow: hidden` + `position: relative` 保证子内容正确裁切
+- **P4 幽灵变量**：9 个 CSS 文件中 19 处 `var(--skin-accent, var(--accent))` 与 2 处 `var(--text-tertiary, var(--text-secondary))` 从未定义，永远 fallback。已直接替换为 `var(--accent)` 与 `var(--text-secondary)`，消除冗余 fallback 链
+- **P5 hover 风格不一致**：7 个文件 9 处 hover 规则使用 `var(--bg-tertiary)`，与 MainPanel 中性按钮 `rgba(var(--text-primary-rgb), 0.08)` 风格不符。已统一为半透明叠加，亮 / 暗主题下表现更协调
+- **菜单被父容器裁切**：添加文件菜单、播放模式菜单、播放列表 tab 菜单原直接渲染在父容器内，受 `overflow: hidden` 与 `backdrop-filter` containing block 影响被裁切。改为通过 React Portal 挂载到 `document.body`，并添加 resize / scroll 事件监听动态重算位置
+
+#### 改进
+
+- **`--color-danger-rgb` 暴露**：皮肤系统新增 RGB 三元组暴露，遵循 `--accent-rgb` / `--text-primary-rgb` 既有模式，供 `rgba(var(--color-danger-rgb), 0.08)` 等半透明叠加使用
+- **LibraryView 容器视觉一致性**：主容器统一 `border-radius` + `overflow: hidden` + `position: relative` + `user-select: none`，与 MainPanel 视觉规范对齐
+
+#### 重大变更
+
+无
+
+---
 
 ### v0.2.2
 

@@ -191,3 +191,66 @@ pub async fn playlist_set_play_mode(
     state.playlist_saver.mark_dirty();
     Ok(())
 }
+
+/// List metadata for all playlists plus the active index. Used by the
+/// frontend tab bar to render playlist tabs without pulling the full item
+/// list for each one.
+#[tauri::command]
+pub async fn playlist_list_meta(
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let playlist = state.playlist.lock();
+    let (metas, active) = playlist.list_meta();
+    serde_json::to_value((metas, active)).map_err(|e| e.to_string())
+}
+
+/// Create a new empty playlist and switch to it. Returns the new playlist's
+/// index.
+#[tauri::command]
+pub async fn playlist_create(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<usize, String> {
+    let mut playlist = state.playlist.lock();
+    let idx = playlist.create(&name);
+    state.playlist_saver.mark_dirty();
+    Ok(idx)
+}
+
+/// Switch the active playlist to `index`.
+#[tauri::command]
+pub async fn playlist_switch(
+    state: State<'_, AppState>,
+    index: usize,
+) -> Result<(), String> {
+    let mut playlist = state.playlist.lock();
+    playlist.switch(index)?;
+    state.playlist_saver.mark_dirty();
+    Ok(())
+}
+
+/// Delete the playlist at `index`. Returns the new active index (the active
+/// playlist may change if the deleted one was active).
+#[tauri::command]
+pub async fn playlist_delete(
+    state: State<'_, AppState>,
+    index: usize,
+) -> Result<usize, String> {
+    let mut playlist = state.playlist.lock();
+    let new_active = playlist.delete(index)?;
+    state.playlist_saver.mark_dirty();
+    Ok(new_active)
+}
+
+/// Rename the playlist at `index`.
+#[tauri::command]
+pub async fn playlist_rename(
+    state: State<'_, AppState>,
+    index: usize,
+    name: String,
+) -> Result<(), String> {
+    let mut playlist = state.playlist.lock();
+    playlist.rename(index, &name)?;
+    state.playlist_saver.mark_dirty();
+    Ok(())
+}

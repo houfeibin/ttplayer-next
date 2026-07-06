@@ -5020,7 +5020,7 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "tt-common"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5028,7 +5028,7 @@ dependencies = [
 
 [[package]]
 name = "tt-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "ape-decoder",
@@ -5059,8 +5059,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tt-library"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "dirs",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tt-common",
+ "tt-tags",
+]
+
+[[package]]
 name = "tt-playlist"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -5074,7 +5087,7 @@ dependencies = [
 
 [[package]]
 name = "tt-tags"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5085,7 +5098,7 @@ dependencies = [
 
 [[package]]
 name = "ttplayer-next"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -5102,6 +5115,7 @@ dependencies = [
  "tracing-subscriber",
  "tt-common",
  "tt-core",
+ "tt-library",
  "tt-playlist",
  "tt-tags",
 ]

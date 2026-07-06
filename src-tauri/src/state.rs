@@ -8,6 +8,7 @@ use tokio::sync::RwLock;
 use tt_core::lyrics::{LyricsEngine, LyricsProviderRegistry};
 use tt_core::player::{AudioPipeline, NextTrackProvider};
 use tt_core::skin::SkinManager;
+use tt_library::Library;
 use tt_playlist::PlaylistManager;
 
 /// Theme mode stored as u8: 0=light, 1=dark, 2=system
@@ -108,12 +109,93 @@ impl Drop for PlaylistSaver {
     }
 }
 
+/// Debounced persistence for the media library.
+///
+/// Mirrors [`PlaylistSaver`]: mutations call [`LibrarySaver::mark_dirty`]
+/// instead of writing synchronously, and a dedicated thread flushes at most
+/// once per `FLUSH_INTERVAL_MS`. The library is much smaller than a scan
+/// result (cover art is excluded) so synchronous `save()` calls during a scan
+/// are also acceptable; the saver exists to coalesce rapid edit bursts.
+pub struct LibrarySaver {
+    library: Arc<Mutex<Library>>,
+    dirty: Arc<AtomicBool>,
+    shutdown: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl LibrarySaver {
+    pub fn start(library: Arc<Mutex<Library>>) -> Self {
+        let dirty = Arc::new(AtomicBool::new(false));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let lib = library.clone();
+        let dirty_c = dirty.clone();
+        let shut_c = shutdown.clone();
+        let handle = std::thread::spawn(move || {
+            loop {
+                let mut waited = 0u64;
+                while waited < FLUSH_INTERVAL_MS {
+                    if shut_c.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let step = SHUTDOWN_POLL_MS.min(FLUSH_INTERVAL_MS - waited);
+                    std::thread::sleep(Duration::from_millis(step));
+                    waited += step;
+                }
+                if dirty_c.swap(false, Ordering::SeqCst) {
+                    let lib = lib.lock();
+                    if let Err(e) = lib.save() {
+                        tracing::warn!("library save failed: {}", e);
+                    }
+                }
+                if shut_c.load(Ordering::SeqCst) {
+                    return;
+                }
+            }
+        });
+        Self { library, dirty, shutdown, handle: Some(handle) }
+    }
+
+    /// Mark the library as modified; it will be persisted within
+    /// `FLUSH_INTERVAL_MS` (or immediately via [`LibrarySaver::flush_now`]).
+    pub fn mark_dirty(&self) {
+        self.dirty.store(true, Ordering::SeqCst);
+    }
+
+    /// Force an immediate flush of any pending changes. Called after a scan
+    /// completes and on application exit so the on-disk library is never stale.
+    pub fn flush_now(&self) {
+        if self.dirty.swap(false, Ordering::SeqCst) {
+            let lib = self.library.lock();
+            if let Err(e) = lib.save() {
+                tracing::warn!("library flush_now failed: {}", e);
+            }
+        }
+    }
+}
+
+impl Drop for LibrarySaver {
+    fn drop(&mut self) {
+        self.shutdown.store(true, Ordering::SeqCst);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
 /// Application global state
 pub struct AppState {
     pub player: Arc<Mutex<AudioPipeline>>,
     pub playlist: Arc<Mutex<PlaylistManager>>,
     /// Debounced playlist persistence (replaces synchronous `save()` in commands).
     pub playlist_saver: PlaylistSaver,
+    /// Media library (album/artist/genre aggregation). Loaded on startup from
+    /// `library.json` and refreshed whenever `library_scan` runs.
+    pub library: Arc<Mutex<Library>>,
+    /// Debounced library persistence (mirrors `playlist_saver`).
+    pub library_saver: LibrarySaver,
+    /// Set to `true` while a scan is running so the frontend can show a
+    /// progress indicator and reject concurrent scans.
+    pub library_scanning: Arc<AtomicBool>,
     pub lyrics: Arc<Mutex<LyricsEngine>>,
     /// Shared, reusable lyrics provider registry (supports runtime config +
     /// keeps per-provider LRC caches alive across searches).
@@ -144,6 +226,10 @@ impl AppState {
 
         let playlist_saver = PlaylistSaver::start(playlist.clone());
 
+        // Restore persisted media library on startup (falls back to empty).
+        let library = Arc::new(Mutex::new(Library::load_or_default()));
+        let library_saver = LibrarySaver::start(library.clone());
+
         // Seed built-in skins to the runtime skin directory on first launch
         // so users can edit or delete them as individual files.
         let skin = SkinManager::new();
@@ -169,6 +255,9 @@ impl AppState {
             player,
             playlist,
             playlist_saver,
+            library,
+            library_saver,
+            library_scanning: Arc::new(AtomicBool::new(false)),
             lyrics: Arc::new(Mutex::new(LyricsEngine::new())),
             lyrics_providers,
             skin: Arc::new(Mutex::new(skin)),

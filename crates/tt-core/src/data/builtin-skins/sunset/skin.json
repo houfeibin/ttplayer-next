@@ -1,0 +1,38 @@
+{
+  "name": "琥珀夕阳",
+  "version": "1.0",
+  "author": "TTPlayer",
+  "description": "温暖活力的琥珀橙主题，日落黄昏氛围",
+  "colors": {
+    "bg_primary": "#1a0f08",
+    "bg_secondary": "#2a1810",
+    "bg_tertiary": "#3a2418",
+    "text_primary": "#ffe4cc",
+    "text_secondary": "#d4a574",
+    "highlight": "#ffffff",
+    "accent": "#f59e0b",
+    "accent_hover": "#fbbf24",
+    "accent_light": "#fcd34d",
+    "progress_fill": "#f59e0b",
+    "progress_bg": "#2a1810",
+    "border_color": "#4a2c1a",
+    "panel_bg": "#1a0f08",
+    "button_bg": "#2a1810",
+    "button_hover": "#3a2418",
+    "spectrum_top": "#f59e0b",
+    "spectrum_bottom": "#b45309",
+    "spectrum_peak": "#fcd34d"
+  },
+  "layout": {
+    "player_width": 327,
+    "player_height": 186,
+    "border_radius": 10
+  },
+  "fonts": {
+    "title": "'Inter', 'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "body": "'Inter', 'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "mono": "'JetBrains Mono', 'Consolas', monospace"
+  },
+  "backgrounds": {},
+  "images": {}
+}

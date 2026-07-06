@@ -116,7 +116,7 @@
 
 .titlebarCloseBtn:hover {
   background: #E94560;
-  color: #fff;
+  color: var(--text-on-accent, #fff);
 }
 
 /* ---------- 主区域（垂直） ---------- */
@@ -161,7 +161,7 @@
   align-items: center;
   justify-content: center;
   font-size: 18px;
-  color: #fff;
+  color: var(--text-on-accent, #fff);
   box-shadow: 0 8px 20px rgba(var(--accent-rgb, 124, 108, 240), 0.3);
   flex-shrink: 0;
   overflow: hidden;

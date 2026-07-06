@@ -55,12 +55,12 @@
 /* 关闭按钮 hover 使用红色警示 */
 .closeBtn:hover {
   background: #e81123;
-  color: #fff;
+  color: var(--text-on-accent, #fff);
 }
 
 .closeBtn:active {
   background: #c50f1f;
-  color: #fff;
+  color: var(--text-on-accent, #fff);
 }
 
 .btn svg {

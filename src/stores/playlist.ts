@@ -1,4 +1,14 @@
 import { create } from 'zustand';
+import {
+  getPlaylist,
+  playlistCreate,
+  playlistDelete,
+  playlistListMeta,
+  playlistRename,
+  playlistSwitch,
+  type PlaylistMeta,
+} from '@/utils/ipc/playlist';
+import { logWarn } from '@/utils/logger';
 
 export interface PlaylistItem {
   path: string;
@@ -12,12 +22,23 @@ interface PlaylistStore {
   items: PlaylistItem[];
   currentIndex: number;
   playMode: PlayMode;
+  // Multi-playlist metadata for the tab bar.
+  metas: PlaylistMeta[];
+  activeIndex: number;
 
   setItems: (items: PlaylistItem[], currentIndex: number) => void;
   setCurrentIndex: (idx: number) => void;
   setPlayMode: (mode: PlayMode) => void;
   removeItem: (index: number) => void;
   moveItem: (from: number, to: number) => void;
+
+  // Multi-playlist actions. Each one refreshes `metas` (+ items for the
+  // active playlist) after the backend mutation succeeds.
+  loadMetas: () => Promise<void>;
+  createPlaylist: (name: string) => Promise<void>;
+  switchPlaylist: (index: number) => Promise<void>;
+  deletePlaylist: (index: number) => Promise<void>;
+  renamePlaylist: (index: number, name: string) => Promise<void>;
 }
 
 /** Extract display name from path */
@@ -29,10 +50,12 @@ export function pathToName(path: string): string {
   return dot > 0 ? last.slice(0, dot) : last;
 }
 
-export const usePlaylistStore = create<PlaylistStore>((set) => ({
+export const usePlaylistStore = create<PlaylistStore>((set, get) => ({
   items: [],
   currentIndex: -1,
   playMode: 'sequential',
+  metas: [],
+  activeIndex: 0,
 
   setItems: (items, currentIndex) => set({ items, currentIndex }),
   setCurrentIndex: (currentIndex) => set({ currentIndex }),
@@ -59,4 +82,43 @@ export const usePlaylistStore = create<PlaylistStore>((set) => ({
     else if (from > ci && to <= ci) ci++;
     return { items: next, currentIndex: ci };
   }),
+
+  // ── Multi-playlist actions ──────────────────────────────────────────
+  loadMetas: async () => {
+    try {
+      const { metas, activeIndex } = await playlistListMeta();
+      // Refresh the active playlist's items/currentIndex alongside metadata.
+      const pl = await getPlaylist();
+      const items = (pl?.items ?? []).map((it) => ({
+        path: it.path,
+        format: it.format,
+        name: pathToName(it.path),
+      }));
+      set({
+        metas,
+        activeIndex,
+        items,
+        currentIndex: pl?.currentIndex ?? -1,
+        playMode: metas[activeIndex]?.play_mode ?? get().playMode,
+      });
+    } catch (e) {
+      logWarn('playlist loadMetas', e);
+    }
+  },
+  createPlaylist: async (name) => {
+    await playlistCreate(name);
+    await get().loadMetas();
+  },
+  switchPlaylist: async (index) => {
+    await playlistSwitch(index);
+    await get().loadMetas();
+  },
+  deletePlaylist: async (index) => {
+    await playlistDelete(index);
+    await get().loadMetas();
+  },
+  renamePlaylist: async (index, name) => {
+    await playlistRename(index, name);
+    await get().loadMetas();
+  },
 }));

@@ -234,6 +234,17 @@ impl Playlist {
     }
 }
 
+/// Lightweight metadata for a playlist, used by the frontend tab bar so it
+/// doesn't have to receive the full item list just to render tab labels.
+#[derive(Debug, Clone, Serialize)]
+pub struct PlaylistMeta {
+    pub index: usize,
+    pub name: String,
+    pub item_count: usize,
+    pub current_index: usize,
+    pub play_mode: PlayMode,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlaylistManager {
     pub playlists: Vec<Playlist>,
@@ -259,6 +270,71 @@ impl PlaylistManager {
 
     pub fn active_mut(&mut self) -> &mut Playlist {
         &mut self.playlists[self.active_index]
+    }
+
+    // ── Multi-playlist management ───────────────────────────────────────
+
+    /// Lightweight metadata for one playlist, used by the frontend tab bar
+    /// without transferring the full item list.
+    pub fn list_meta(&self) -> (Vec<PlaylistMeta>, usize) {
+        let metas = self
+            .playlists
+            .iter()
+            .enumerate()
+            .map(|(i, pl)| PlaylistMeta {
+                index: i,
+                name: pl.name.clone(),
+                item_count: pl.items.len(),
+                current_index: pl.current_index,
+                play_mode: pl.play_mode,
+            })
+            .collect();
+        (metas, self.active_index)
+    }
+
+    /// Create a new empty playlist and make it the active one. Returns the
+    /// new playlist's index.
+    pub fn create(&mut self, name: &str) -> usize {
+        self.playlists.push(Playlist::new(name));
+        self.active_index = self.playlists.len() - 1;
+        self.active_index
+    }
+
+    /// Switch the active playlist to `index`. Returns an error if out of range.
+    pub fn switch(&mut self, index: usize) -> Result<(), String> {
+        if index >= self.playlists.len() {
+            return Err(format!("Invalid playlist index: {}", index));
+        }
+        self.active_index = index;
+        Ok(())
+    }
+
+    /// Delete the playlist at `index`. Refuses to delete the last remaining
+    /// playlist. If the active playlist is deleted, the active index falls
+    /// back to the previous one (or 0). Returns the new active index.
+    pub fn delete(&mut self, index: usize) -> Result<usize, String> {
+        if self.playlists.len() <= 1 {
+            return Err("Cannot delete the last playlist".to_string());
+        }
+        if index >= self.playlists.len() {
+            return Err(format!("Invalid playlist index: {}", index));
+        }
+        self.playlists.remove(index);
+        if self.active_index == index {
+            self.active_index = if index > 0 { index - 1 } else { 0 };
+        } else if self.active_index > index {
+            self.active_index -= 1;
+        }
+        Ok(self.active_index)
+    }
+
+    /// Rename the playlist at `index`.
+    pub fn rename(&mut self, index: usize, name: &str) -> Result<(), String> {
+        if index >= self.playlists.len() {
+            return Err(format!("Invalid playlist index: {}", index));
+        }
+        self.playlists[index].name = name.to_string();
+        Ok(())
     }
 
     // ── Persistence ──────────────────────────────────────────────────────

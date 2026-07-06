@@ -44,3 +44,17 @@ html {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.25);
 }
+
+/* WCAG: visible focus ring for keyboard navigation only (not mouse clicks).
+   Uses the skin/theme accent color so it adapts to light/dark themes. */
+:focus-visible {
+  outline: 2px solid var(--accent, #7c3aed);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Hide the focus ring for mouse-click focus — keyboard users still get the
+   outline above via :focus-visible. */
+:focus:not(:focus-visible) {
+  outline: none;
+}

@@ -33,6 +33,7 @@
     "core:window:allow-available-monitors",
     "core:window:allow-primary-monitor",
     "core:window:allow-is-maximized",
+    "core:window:allow-set-fullscreen",
     "core:webview:allow-create-webview-window",
     "core:event:default",
     "core:event:allow-emit",

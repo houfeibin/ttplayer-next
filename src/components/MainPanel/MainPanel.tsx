@@ -8,7 +8,13 @@ import { usePlaybackActions } from '@/hooks/usePlaybackActions';
 import { useTicker } from '@/hooks/useTicker';
 import { useDesktopLyrics } from '@/hooks/useDesktopLyrics';
 import { useLyricsLoader } from '@/hooks/useLyricsAutoLoad';
+import { useFullscreenMode } from '@/hooks/useFullscreenMode';
 import { getCurrentWindow, LogicalSize, PhysicalPosition, availableMonitors } from '@tauri-apps/api/window';
+import { logWarn } from '@/utils/logger';
+import { getTextWidth } from '@/utils/dom';
+import { seek } from '@/utils/ipc';
+import { computeMenuPosition } from '@/utils/menuPosition';
+import { menuItemStyle, menuItemHoverStyle } from '@/utils/menuStyles';
 import Equalizer from './Equalizer';
 import LyricsPanel from './LyricsPanel';
 import PlaylistPanel from './PlaylistPanel';
@@ -18,12 +24,14 @@ import SettingsPanel from '../SettingsPanel';
 import FilePropertiesDialog from '../FilePropertiesDialog';
 import TagEditor from '../TagEditor';
 import FormatConverter from '../FormatConverter';
+import FullscreenPlayer from '../FullscreenPlayer/FullscreenPlayer';
+import LibraryView from '../LibraryView/LibraryView';
 import styles from './MainPanel.module.css';
 
 export default function MainPanel() {
   // ─── State ───
   const { state, positionMs, durationMs, volume, currentFile, metadata, channels } = usePlayerStore();
-  const { items } = usePlaylistStore();
+  const items = usePlaylistStore((s) => s.items);
 
   // ─── Hooks ───
   usePlayerEvents();
@@ -47,54 +55,60 @@ export default function MainPanel() {
 
   // ─── UI toggles ───
   const [miniMode, setMiniMode] = useState(false);
+  const { isFullscreen, enterFullscreen, exitFullscreen } = useFullscreenMode();
   const [showSettings, setShowSettings] = useState(false);
   const [showFileProps, setShowFileProps] = useState(false);
   const [showTagEditor, setShowTagEditor] = useState(false);
   const [showConverter, setShowConverter] = useState(false);
   const [showSkinSelector, setShowSkinSelector] = useState(false);
   const [showEqualizer, setShowEqualizer] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const addBtnRef = useRef<HTMLButtonElement>(null);
   const [addMenuPos, setAddMenuPos] = useState<{ top: number; left: number } | null>(null);
 
-  const menuItemStyle: React.CSSProperties = {
-    display: 'block',
-    width: '100%',
-    textAlign: 'left',
-    background: 'transparent',
-    border: 'none',
-    // 跟随皮肤/主题的文本颜色
-    color: 'var(--text-primary, rgba(255,255,255,0.85))',
-    fontSize: 13,
-    padding: '8px 12px',
-    borderRadius: 8,
-    cursor: 'pointer',
-    transition: 'background 0.15s, color 0.15s',
-  };
-
-  // 悬停态：使用 accent 色调的半透明覆盖层，适配深浅主题
-  const menuItemHoverStyle: React.CSSProperties = {
-    background: 'rgba(var(--accent-rgb, 124, 108, 240), 0.12)',
-    color: 'var(--accent-light, #C4B5FD)',
-  };
-
   // 当菜单打开时，计算按钮在视口中的位置，供 fixed 定位的菜单使用。
+  // 使用共享的 computeMenuPosition：自动处理垂直翻转（空间不足时向上）
+  // 与水平裁剪（右侧空间不足时左移），确保菜单在任何屏幕尺寸下都完整可见，
+  // 不被播放列表容器或视口边缘遮挡。
+  const ADD_MENU_WIDTH = 200;  // minWidth: 180 + 余量
+  const ADD_MENU_ITEM_HEIGHT = 33;  // padding 8px×2 + fontSize 13 + 行高
+  const ADD_MENU_ITEMS = 3;
+  const ADD_MENU_PADDING = 8;
   useEffect(() => {
     if (!addMenuOpen || !addBtnRef.current) {
       setAddMenuPos(null);
       return;
     }
     const rect = addBtnRef.current.getBoundingClientRect();
-    setAddMenuPos({ top: rect.bottom + 4, left: rect.left });
+    const menuHeight = ADD_MENU_ITEMS * ADD_MENU_ITEM_HEIGHT + ADD_MENU_PADDING;
+    setAddMenuPos(computeMenuPosition(rect, ADD_MENU_WIDTH, menuHeight));
+  }, [addMenuOpen]);
+
+  // 菜单打开时监听窗口尺寸变化，重新计算位置以避免遮挡。
+  useEffect(() => {
+    if (!addMenuOpen || !addBtnRef.current) return;
+    const recompute = () => {
+      if (!addBtnRef.current) return;
+      const rect = addBtnRef.current.getBoundingClientRect();
+      const menuHeight = ADD_MENU_ITEMS * ADD_MENU_ITEM_HEIGHT + ADD_MENU_PADDING;
+      setAddMenuPos(computeMenuPosition(rect, ADD_MENU_WIDTH, menuHeight));
+    };
+    window.addEventListener('resize', recompute);
+    window.addEventListener('scroll', recompute, true);
+    return () => {
+      window.removeEventListener('resize', recompute);
+      window.removeEventListener('scroll', recompute, true);
+    };
   }, [addMenuOpen]);
 
   // Track window maximize state
   useEffect(() => {
     const win = getCurrentWindow();
-    win.isMaximized().then(setIsMaximized).catch(() => {});
+    win.isMaximized().then(setIsMaximized).catch(err => logWarn('窗口最大化状态', err));
     const unlisten = win.onResized(() => {
-      win.isMaximized().then(setIsMaximized).catch(() => {});
+      win.isMaximized().then(setIsMaximized).catch(err => logWarn('窗口最大化状态', err));
     });
     return () => { unlisten.then((fn: () => void) => fn()); };
   }, []);
@@ -183,7 +197,7 @@ export default function MainPanel() {
           // 恢复内容可见
           document.body.style.opacity = '';
           // 确保窗口可见（即使上方步骤失败）
-          await win.show().catch(() => {});
+          await win.show().catch(err => logWarn('窗口显示', err));
         }
       } else {
         // 无保存的位置：直接缩小，无需 hide/show
@@ -240,7 +254,7 @@ export default function MainPanel() {
         // 恢复内容可见
         document.body.style.opacity = '';
         // 确保窗口可见（即使上方步骤失败）
-        await win.show().catch(() => {});
+        await win.show().catch(err => logWarn('窗口显示', err));
       }
     } catch (e) {
       console.error('exitMiniMode failed:', e);
@@ -269,11 +283,8 @@ export default function MainPanel() {
       return;
     }
     const measure = () => {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.font = window.getComputedStyle(container).font;
-      const textWidth = ctx.measureText(displayTitle).width;
+      const font = window.getComputedStyle(container).font;
+      const textWidth = getTextWidth(displayTitle, font);
       const containerWidth = container.clientWidth;
       const overflowing = textWidth > containerWidth;
       setTitleScrolling(overflowing);
@@ -292,6 +303,14 @@ export default function MainPanel() {
   // 所有 hooks 必须在此 early return 之前调用完毕
   // 否则 React 会抛出 "Rendered fewer hooks than expected" 错误
   if (miniMode) return <MiniMode onExpand={exitMiniMode} width={MINI_W} height={MINI_H} />;
+
+  if (isFullscreen) {
+    return <FullscreenPlayer onExit={exitFullscreen} />;
+  }
+
+  if (showLibrary) {
+    return <LibraryView onBack={() => setShowLibrary(false)} />;
+  }
 
   const stateText = (s: string) => {
     switch (s) { case 'Playing': return '播放中'; case 'Paused': return '已暂停'; case 'Stopped': return '已停止'; case 'Idle': return '就绪'; case 'Loading': return '加载中'; default: return s; }
@@ -323,7 +342,9 @@ export default function MainPanel() {
           </span>
         </div>
         <div className={styles.titlebarActions}>
+          <button className={styles.titlebarBtn} onClick={() => setShowLibrary(true)} title="媒体库" type="button" aria-label="打开媒体库">📚</button>
           <button className={styles.titlebarBtn} onClick={enterMiniMode} title="迷你模式" type="button">🔲</button>
+          <button className={styles.titlebarBtn} onClick={() => void enterFullscreen()} title="全屏模式" type="button">⛶</button>
           <button className={styles.titlebarBtn} onClick={() => setShowSkinSelector(true)} title="皮肤" type="button">🎨</button>
           <span className={styles.titlebarDivider} />
           <button className={styles.titlebarBtn} onClick={handleMinimize} title="最小化" type="button">─</button>
@@ -363,7 +384,25 @@ export default function MainPanel() {
 
           {/* 进度条 */}
           <div className={styles.progressArea}>
-            <div className={styles.progressTrack} onClick={handleProgressClick}>
+            <div
+              className={styles.progressTrack}
+              onClick={handleProgressClick}
+              onKeyDown={(e) => {
+                if (durationMs <= 0) return;
+                const delta = e.key === 'ArrowRight' ? 5000 : e.key === 'ArrowLeft' ? -5000 : 0;
+                if (delta === 0) return;
+                e.preventDefault();
+                const target = Math.max(0, Math.min(durationMs, positionMs + delta));
+                seek(target).catch((err) => logWarn('seek (keyboard)', err));
+              }}
+              role="slider"
+              tabIndex={0}
+              aria-label="播放进度"
+              aria-valuenow={Math.round(progressPercent)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuetext={`${formatTime(positionMs)} / ${formatTime(durationMs)}`}
+            >
               <div className={styles.progressFill} style={{ width: `${progressPercent}%` }} />
             </div>
             <div className={styles.progressTime}>
@@ -374,8 +413,8 @@ export default function MainPanel() {
 
           {/* 控制按钮 */}
           <div className={styles.controls}>
-            <button className={styles.ctrlBtn} onClick={handlePrev} title="上一首" disabled={state === 'Idle'}>⏮</button>
-            <button className={`${styles.ctrlBtn} ${styles.btnPlay}`} onClick={handlePlayPause} title="播放/暂停" disabled={state === 'Idle'}>
+            <button className={styles.ctrlBtn} onClick={handlePrev} title="上一首" aria-label="上一首" disabled={state === 'Idle'}>⏮</button>
+            <button className={`${styles.ctrlBtn} ${styles.btnPlay}`} onClick={handlePlayPause} title="播放/暂停" aria-label={state === 'Playing' ? '暂停' : '播放'} disabled={state === 'Idle'}>
               {state === 'Playing' ? (
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <rect x="6" y="5" width="4" height="14" rx="1" />
@@ -387,7 +426,7 @@ export default function MainPanel() {
                 </svg>
               )}
             </button>
-            <button className={styles.ctrlBtn} onClick={handleNext} title="下一首" disabled={state === 'Idle'}>⏭</button>
+            <button className={styles.ctrlBtn} onClick={handleNext} title="下一首" aria-label="下一首" disabled={state === 'Idle'}>⏭</button>
           </div>
 
           {/* 工具按钮 */}
@@ -454,12 +493,13 @@ export default function MainPanel() {
               title="均衡器"
             >🎛</button>
             <div className={styles.volWrap}>
-              <span className={styles.volIcon}>🔊</span>
+              <span className={styles.volIcon} aria-hidden="true">🔊</span>
               <input
                 type="range" min={0} max={100} value={volume}
                 onChange={handleVolumeChange}
                 className={styles.volSlider}
                 title="音量"
+                aria-label="音量"
               />
             </div>
           </div>

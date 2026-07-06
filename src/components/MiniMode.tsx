@@ -4,6 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   togglePlayPause, playNext, playPrev,
 } from '@/utils/ipc';
+import { logWarn } from '@/utils/logger';
 
 interface Props {
   onExpand: () => void;
@@ -24,9 +25,9 @@ export default function MiniMode({ onExpand, width, height }: Props) {
 
   useEffect(() => {
     const win = winRef.current;
-    win.isMaximized().then(setIsMaximized).catch(() => {});
+    win.isMaximized().then(setIsMaximized).catch(err => logWarn('窗口最大化状态', err));
     const unlistenResized = win.onResized(() => {
-      win.isMaximized().then(setIsMaximized).catch(() => {});
+      win.isMaximized().then(setIsMaximized).catch(err => logWarn('窗口最大化状态', err));
     });
     // 监听窗口移动，持久化物理坐标到 localStorage
     // 使用 300ms debounce 避免拖拽过程中高频写入

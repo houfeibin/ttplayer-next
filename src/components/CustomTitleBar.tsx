@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { logWarn } from '@/utils/logger';
+import { toast } from '@/stores/toast';
 import styles from './CustomTitleBar.module.css';
 
 interface Props {
@@ -22,23 +24,23 @@ export default function CustomTitleBar({ title }: Props) {
 
   // 初始化：读取当前最大化状态并监听变化
   useEffect(() => {
-    win.isMaximized().then(setMaximized).catch(() => {});
+    win.isMaximized().then(setMaximized).catch(err => logWarn('窗口最大化状态', err));
     const unlistenP = win.onResized(() => {
-      win.isMaximized().then(setMaximized).catch(() => {});
+      win.isMaximized().then(setMaximized).catch(err => logWarn('窗口最大化状态', err));
     });
     return () => { unlistenP.then((fn) => fn()); };
   }, [win]);
 
   const handleMinimize = useCallback(() => {
-    win.minimize().catch(() => {});
+    win.minimize().catch(err => { logWarn('窗口最小化', err); toast.error('窗口最小化失败'); });
   }, [win]);
 
   const handleToggleMaximize = useCallback(() => {
-    win.toggleMaximize().catch(() => {});
+    win.toggleMaximize().catch(err => { logWarn('窗口最大化切换', err); toast.error('窗口最大化切换失败'); });
   }, [win]);
 
   const handleClose = useCallback(() => {
-    win.close().catch(() => {});
+    win.close().catch(err => { logWarn('窗口关闭', err); toast.error('窗口关闭失败'); });
   }, [win]);
 
   return (
