@@ -117,6 +117,11 @@ impl AudioProcessor for FadeProcessor {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
 
     fn process(&mut self, buffer: &mut AudioBuffer) -> anyhow::Result<()> {
+        if !self.enabled {
+            // Disabled fades are a strict passthrough — drop any pending fade.
+            self.state = None;
+            return Ok(());
+        }
         let Some(ref mut state) = self.state else { return Ok(()); };
         if !state.is_active() { return Ok(()); }
 
@@ -187,5 +192,144 @@ pub fn crossfade_mix(dst: &mut [f32], src_a: &[f32], src_b: &[f32], t: f32) {
         let a = src_a.get(i).copied().unwrap_or(0.0);
         let b = src_b.get(i).copied().unwrap_or(0.0);
         dst[i] = a * ramp_a + b * ramp_b;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buffer::AudioBuffer;
+
+    fn constant_buffer(channels: u16, frames: usize, value: f32) -> AudioBuffer {
+        let mut buf = AudioBuffer::new(channels, frames, 44100);
+        for ch in buf.data.iter_mut() {
+            ch.fill(value);
+        }
+        buf
+    }
+
+    #[test]
+    fn cosine_ramps_hit_endpoints_and_midpoint() {
+        assert_eq!(cosine_ramp_up(0.0), 0.0);
+        assert!((cosine_ramp_up(1.0) - 1.0).abs() < 1e-6);
+        assert!((cosine_ramp_down(0.0) - 1.0).abs() < 1e-6);
+        assert!((cosine_ramp_down(1.0) - 0.0).abs() < 1e-6, "f32 cos(π/2) is ~-4.4e-8");
+
+        // At the midpoint: ramp_up = 1 - cos(π/4) ≈ 0.293, ramp_down = cos(π/4) ≈ 0.707.
+        let up_mid = 1.0 - (std::f32::consts::PI * 0.25).cos();
+        let down_mid = (std::f32::consts::PI * 0.25).cos();
+        assert!((cosine_ramp_up(0.5) - up_mid).abs() < 1e-6);
+        assert!((cosine_ramp_down(0.5) - down_mid).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fade_in_ramps_from_silence_then_completes() {
+        let mut p = FadeProcessor::new();
+        p.set_sample_rate(1000);
+        p.set_channels(1);
+        p.fade_in(Some(2)); // 2-sample ramp @ 1 kHz mono
+        let mut buf = constant_buffer(1, 2, 1.0);
+        p.process(&mut buf).unwrap();
+
+        // Sample 0 is at t=0 → gain 0; sample 1 at t=0.5 → gain ≈ 0.293.
+        assert!((buf.data[0][0] - 0.0).abs() < 1e-6);
+        let expected = 1.0 - (std::f32::consts::PI * 0.25).cos();
+        assert!((buf.data[0][1] - expected).abs() < 1e-5);
+        assert!(!p.fading(), "fade-in must complete after its duration");
+    }
+
+    #[test]
+    fn fade_out_ramps_then_forces_silence() {
+        let mut p = FadeProcessor::new();
+        p.set_sample_rate(1000);
+        p.set_channels(1);
+        p.fade_out(Some(2)); // 2-sample ramp
+        let mut buf = constant_buffer(1, 4, 1.0);
+        p.process(&mut buf).unwrap();
+
+        // First sample t=0 → unchanged; second t=0.5 → gain ≈ 0.707.
+        assert!((buf.data[0][0] - 1.0).abs() < 1e-6);
+        let expected = (std::f32::consts::PI * 0.25).cos();
+        assert!((buf.data[0][1] - expected).abs() < 1e-5);
+        // Samples past the fade end are forced to silence.
+        assert_eq!(buf.data[0][2], 0.0);
+        assert_eq!(buf.data[0][3], 0.0);
+        assert!(!p.fading());
+    }
+
+    #[test]
+    fn disabled_fade_is_passthrough() {
+        let mut p = FadeProcessor::new();
+        p.set_enabled(false);
+        p.fade_in(Some(100));
+        let mut buf = constant_buffer(2, 64, 0.5);
+        p.process(&mut buf).unwrap();
+        for ch in &buf.data {
+            for &s in ch {
+                assert_eq!(s, 0.5, "disabled fade must not modify audio");
+            }
+        }
+    }
+
+    #[test]
+    fn cancel_aborts_active_fade() {
+        let mut p = FadeProcessor::new();
+        p.set_sample_rate(1000);
+        p.set_channels(1);
+        p.fade_in(Some(10));
+        assert!(p.fading());
+        p.cancel();
+        assert!(!p.fading());
+        let mut buf = constant_buffer(1, 4, 1.0);
+        p.process(&mut buf).unwrap();
+        for &s in &buf.data[0] {
+            assert_eq!(s, 1.0, "cancelled fade must not modify audio");
+        }
+    }
+
+    #[test]
+    fn crossfade_mix_weights_sources() {
+        let mut dst = [0.0f32; 4];
+
+        // t=0 → pure source A; t=1 → pure source B.
+        crossfade_mix(&mut dst, &[1.0f32; 4], &[0.0f32; 4], 0.0);
+        assert!((dst[0] - 1.0).abs() < 1e-6, "t=0 must be all source A");
+        crossfade_mix(&mut dst, &[1.0f32; 4], &[0.0f32; 4], 1.0);
+        assert!((dst[0] - 0.0).abs() < 1e-6, "t=1 must be all source B");
+
+        // At t=0.5 with both sources at unity, the ramps are complementary
+        // (ramp_a + ramp_b = 1), so the mixed output is unity.
+        crossfade_mix(&mut dst, &[1.0f32; 4], &[1.0f32; 4], 0.5);
+        assert!((dst[0] - 1.0).abs() < 1e-6, "complementary ramps must sum to 1");
+    }
+
+    #[test]
+    fn crossfade_mix_handles_short_dst() {
+        // `dst` shorter than the sources: only dst.len() is written, no panic.
+        let mut dst = [0.0f32; 2];
+        crossfade_mix(&mut dst, &[1.0f32; 8], &[1.0f32; 8], 0.5);
+        assert!(dst.iter().all(|&v| v > 0.0));
+    }
+
+    #[test]
+    fn fade_state_progress_clamps() {
+        let empty = FadeState {
+            kind: FadeKind::FadeIn,
+            total: 0,
+            elapsed: 0,
+        };
+        assert_eq!(empty.progress(), 1.0, "zero-total state is fully progressed");
+        let over = FadeState {
+            kind: FadeKind::FadeIn,
+            total: 10,
+            elapsed: 20,
+        };
+        assert_eq!(over.progress(), 1.0);
+        let fresh = FadeState {
+            kind: FadeKind::FadeIn,
+            total: 10,
+            elapsed: 0,
+        };
+        assert_eq!(fresh.progress(), 0.0);
     }
 }

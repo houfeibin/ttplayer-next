@@ -12,9 +12,18 @@ export default function GenreList() {
   );
 
   if (filtered.length === 0) {
-    return <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13 }}>
-      未找到匹配的流派
-    </div>;
+    return (
+      <div
+        style={{
+          padding: '40px 20px',
+          textAlign: 'center',
+          color: 'var(--text-secondary)',
+          fontSize: 13,
+        }}
+      >
+        未找到匹配的流派
+      </div>
+    );
   }
 
   return (
@@ -27,8 +36,12 @@ export default function GenreList() {
           onClick={() => selectGenre(g.name)}
           aria-current={selected === g.name ? 'true' : undefined}
         >
-          <span className={styles.name} title={g.name}>{g.name}</span>
-          <span className={styles.stats}>{g.albumCount} 专辑 / {g.artistCount} 艺术家</span>
+          <span className={styles.name} title={g.name}>
+            {g.name}
+          </span>
+          <span className={styles.stats}>
+            {g.albumCount} 专辑 / {g.artistCount} 艺术家
+          </span>
         </button>
       ))}
     </nav>

@@ -43,7 +43,7 @@ fn bench_spectrum(c: &mut Criterion) {
     analyzer.feed_interleaved(&signal(2048));
     c.bench_function("spectrum_analyze_2048", |b| {
         b.iter(|| {
-            black_box(analyzer.analyze())
+            black_box(analyzer.analyze().clone())
         })
     });
 }

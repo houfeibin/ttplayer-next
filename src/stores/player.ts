@@ -1,22 +1,23 @@
 import { create } from 'zustand';
 
-import type { PlayerStateEvent, PlaybackError } from '@/utils/ipc';
+import type { PlaybackError, PlayerStateEvent } from '@/utils/ipc';
 
 // Matches Rust PlaybackState enum
-export type PlaybackState =
-  | 'Idle'
-  | 'Loading'
-  | 'Playing'
-  | 'Paused'
-  | 'Stopped'
-  | 'Error';
+export type PlaybackState = 'Idle' | 'Loading' | 'Playing' | 'Paused' | 'Stopped' | 'Error';
 
-export type PlayMode =
-  | 'Single'
-  | 'LoopOne'
-  | 'Sequential'
-  | 'Loop'
-  | 'Random';
+/** Numeric state codes from the Rust backend (`tt_common::PlaybackState::code()`).
+ *  Single source of truth — keep in sync with the Rust enum. The wire payload
+ *  carries these numbers; use this map to derive the PlaybackState union. */
+export const PLAYER_STATE_CODES: Record<number, PlaybackState> = {
+  0: 'Idle',
+  1: 'Loading',
+  2: 'Playing',
+  3: 'Paused',
+  4: 'Stopped',
+  5: 'Error',
+};
+
+export type PlayMode = 'Single' | 'LoopOne' | 'Sequential' | 'Loop' | 'Random';
 
 export interface SongMetadata {
   title: string;
@@ -58,7 +59,7 @@ interface PlayerStore {
   channels: number;
   currentFile: string | null;
   metadata: SongMetadata;
-  spectrum: number[];      // 256 log-spaced magnitude bands 0..1
+  spectrum: number[]; // 256 log-spaced magnitude bands 0..1
   spectrumPeak: number;
   /** Last playback error (null when no error). Set when backend reports Error state. */
   error: PlaybackError | null;
@@ -118,10 +119,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   setSpectrum: (bands, peak) => set({ spectrum: bands, spectrumPeak: peak }),
   setSeekingTo: (val) => set({ seekingTo: val }),
   applyEventPayload: (p) => {
-    const stateMap: Record<string, PlaybackState> = {
-      Playing: 'Playing', Paused: 'Paused', Stopped: 'Stopped',
-      Idle: 'Idle', Loading: 'Loading', Error: 'Error',
-    };
     const cur = get();
     let positionMs = p.positionMs;
     let seekingTo = cur.seekingTo;
@@ -154,7 +151,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     }
 
     set({
-      state: stateMap[p.state] ?? 'Idle',
+      state: PLAYER_STATE_CODES[p.state] ?? 'Idle',
       positionMs,
       durationMs: p.durationMs,
       volume: p.volume,

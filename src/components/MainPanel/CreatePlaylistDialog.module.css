@@ -79,7 +79,7 @@
 }
 
 .confirmBtn:hover:not(:disabled) {
-  background: var(--accent-light, #C4B5FD);
+  background: var(--accent-light, #c4b5fd);
 }
 
 .confirmBtn:disabled {

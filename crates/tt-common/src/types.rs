@@ -33,6 +33,22 @@ pub enum PlaybackState {
     Error,
 }
 
+impl PlaybackState {
+    /// Stable numeric code used on the wire (event payload / get_state).
+    /// Single source of truth — keep in sync with the frontend map
+    /// `PLAYER_STATE_CODES` in `src/stores/player.ts`.
+    pub fn code(&self) -> u8 {
+        match self {
+            Self::Idle => 0,
+            Self::Loading => 1,
+            Self::Playing => 2,
+            Self::Paused => 3,
+            Self::Stopped => 4,
+            Self::Error => 5,
+        }
+    }
+}
+
 /// Playback modes
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

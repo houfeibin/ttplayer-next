@@ -314,58 +314,11 @@ pub fn read_batch(paths: &[String]) -> Vec<BatchTagResult> {
         .collect()
 }
 
-/// Per-file outcome of a batch write: the original path plus an optional
-/// error message (None on success).
+/// Per-file read result: either the parsed view or an error message.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct BatchTagResult {
     pub ok: BatchTagView,
     pub err: Option<String>,
-}
-
-/// Per-file write request: path + the field updates to apply (same key set as
-/// `write`).
-#[derive(Debug, Clone, serde::Deserialize)]
-pub struct BatchTagEdit {
-    pub path: String,
-    pub updates: std::collections::HashMap<String, String>,
-}
-
-/// Write tags to many files. Each file is written independently with the same
-/// atomic-save strategy as `write`; a failure on one file does not abort the
-/// rest. Returns one result per input edit (in order).
-pub fn write_batch(edits: &[BatchTagEdit]) -> Vec<BatchTagResult> {
-    edits
-        .iter()
-        .map(|edit| {
-            let path = Path::new(&edit.path);
-            // Re-read the current view so the caller can refresh its state
-            // even when an error occurs.
-            let view = read(path).map(|m| {
-                let mut v: BatchTagView = m.into();
-                v.path = edit.path.clone();
-                v
-            });
-            match (write(path, &edit.updates), view) {
-                (Ok(()), Ok(mut v)) => {
-                    // Re-read after write so `v` reflects the new state.
-                    if let Ok(m) = read(path) {
-                        v = BatchTagView::from(m);
-                        v.path = edit.path.clone();
-                    }
-                    BatchTagResult { ok: v, err: None }
-                }
-                (Err(we), Ok(v)) => BatchTagResult { ok: v, err: Some(we.to_string()) },
-                (Ok(()), Err(re)) => BatchTagResult {
-                    ok: BatchTagView { path: edit.path.clone(), ..Default::default() },
-                    err: Some(re.to_string()),
-                },
-                (Err(we), Err(re)) => BatchTagResult {
-                    ok: BatchTagView { path: edit.path.clone(), ..Default::default() },
-                    err: Some(format!("write: {} | read: {}", we, re)),
-                },
-            }
-        })
-        .collect()
 }
 
 #[cfg(test)]

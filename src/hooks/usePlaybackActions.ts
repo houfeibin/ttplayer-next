@@ -1,24 +1,33 @@
 import { useCallback, useState } from 'react';
 import { usePlayerStore } from '@/stores/player';
 import {
-  playFile, addFiles, openFileDialog, openFilesDialog, openFolderDialog,
-  playlistAddFolder, seek, setVolume,
+  addFiles,
+  openFileDialog,
+  openFilesDialog,
+  openFolderDialog,
+  playFile,
+  playlistAddFolder,
+  setVolume,
 } from '@/utils/ipc';
 
 /**
- * File open, drag-drop, progress seek, volume change, playlist double-click.
+ * File open, drag-drop, volume change, playlist double-click.
+ *
+ * 注意：进度条相关（positionMs/durationMs、handleProgressClick、formatTime、
+ * progressPercent）已迁移到独立组件 `ProgressBar`，因为这两个字段每 50ms
+ * 更新，若在此订阅会导致调用方（MainPanel）每 50ms 重渲染整棵 UI 树。
+ * ProgressBar 内部自带高频订阅，本 hook 只保留低频操作。
  */
 export function usePlaybackActions() {
-  const durationMs = usePlayerStore((s) => s.durationMs);
-  const positionMs = usePlayerStore((s) => s.positionMs);
   const storeSetVolume = usePlayerStore((s) => s.setVolume);
-  const setPosition = usePlayerStore((s) => s.setPosition);
-  const setSeekingTo = usePlayerStore((s) => s.setSeekingTo);
   const [dragFiles, setDragFiles] = useState(false);
 
   const handleOpenFile = useCallback(async () => {
     const path = await openFileDialog();
-    if (path) { await addFiles([path]); await playFile(path); }
+    if (path) {
+      await addFiles([path]);
+      await playFile(path);
+    }
   }, []);
 
   /** 打开多选文件对话框并加入播放列表，自动播放首个。 */
@@ -43,28 +52,9 @@ export function usePlaybackActions() {
     }
   }, []);
 
-  const handleProgressClick = useCallback(async (e: React.MouseEvent<HTMLDivElement>) => {
-    if (durationMs <= 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const targetMs = Math.round(((e.clientX - rect.left) / rect.width) * durationMs);
-    // Optimistic update: immediately move the progress bar to the clicked
-    // position and arm a seek guard. The guard filters stale position
-    // updates from the backend's event-push thread (which may still report
-    // the pre-seek position for a few 50ms ticks) so the bar never snaps
-    // back to the old position before the backend confirms the seek.
-    setPosition(targetMs);
-    setSeekingTo({ target: targetMs, at: Date.now() });
-    try {
-      await seek(targetMs);
-    } catch {
-      // If the seek fails, clear the guard so normal position updates resume.
-      // The next event tick will restore the actual (unchanged) position.
-      setSeekingTo(null);
-    }
-  }, [durationMs, setPosition, setSeekingTo]);
-
   const handleDrop = useCallback(async (e: React.DragEvent) => {
-    e.preventDefault(); setDragFiles(false);
+    e.preventDefault();
+    setDragFiles(false);
     const files = Array.from(e.dataTransfer.files)
       .map((f) => (f as unknown as { path: string }).path)
       .filter(Boolean);
@@ -73,28 +63,26 @@ export function usePlaybackActions() {
     if (count > 0) await playFile(files[0]);
   }, []);
 
-  const handleVolumeChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const vol = parseInt(e.target.value);
-    storeSetVolume(vol);
-    await setVolume(vol);
-  }, [storeSetVolume]);
+  const handleVolumeChange = useCallback(
+    async (vol: number) => {
+      storeSetVolume(vol);
+      await setVolume(vol);
+    },
+    [storeSetVolume, setVolume],
+  );
 
   const handlePlaylistDblClick = useCallback(async (path: string) => {
     await playFile(path);
   }, []);
 
-  const formatTime = useCallback((ms: number) => {
-    const s = Math.floor(ms / 1000);
-    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
-  }, []);
-
-  const progressPercent = durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0;
-
   return {
-    dragFiles, setDragFiles,
-    handleOpenFile, handleOpenFiles, handleOpenFolder,
-    handleProgressClick, handleDrop,
-    handleVolumeChange, handlePlaylistDblClick,
-    formatTime, progressPercent,
+    dragFiles,
+    setDragFiles,
+    handleOpenFile,
+    handleOpenFiles,
+    handleOpenFolder,
+    handleDrop,
+    handleVolumeChange,
+    handlePlaylistDblClick,
   };
 }

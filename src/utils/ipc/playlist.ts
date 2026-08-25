@@ -74,9 +74,7 @@ export async function playlistListMeta(): Promise<{
   metas: PlaylistMeta[];
   activeIndex: number;
 }> {
-  const [metas, activeIndex] = await invoke<[PlaylistMeta[], number]>(
-    'playlist_list_meta',
-  );
+  const [metas, activeIndex] = await invoke<[PlaylistMeta[], number]>('playlist_list_meta');
   return { metas, activeIndex };
 }
 
@@ -96,9 +94,6 @@ export async function playlistDelete(index: number): Promise<number> {
 }
 
 /** Rename the playlist at `index`. */
-export async function playlistRename(
-  index: number,
-  name: string,
-): Promise<void> {
+export async function playlistRename(index: number, name: string): Promise<void> {
   return invoke('playlist_rename', { index, name });
 }

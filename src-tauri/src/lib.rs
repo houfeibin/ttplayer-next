@@ -1,7 +1,9 @@
 mod commands;
+mod cookie_store;
 mod hotkeys;
 mod state;
 mod tray;
+mod window_state;
 
 use state::AppState;
 use std::sync::atomic::Ordering;
@@ -21,7 +23,26 @@ pub fn run() {
             tray::setup_tray(app.handle())?;
             hotkeys::setup_hotkeys(app.handle())?;
 
-            // Event push thread: emit player state every ~50ms (20fps)
+            // 恢复并自动保存主窗口几何状态（尺寸 + 位置）。
+            if let Some(main_win) = app.get_webview_window("main") {
+                let restored = window_state::restore(&main_win);
+                if restored {
+                    tracing::info!("window_state: restored saved window geometry");
+                }
+                window_state::install_save(&main_win);
+                // 主窗口配置为初始隐藏（visible:false）。在恢复几何后再显示，
+                // 避免启动时先在默认居中位置闪现，再跳转到保存的位置。
+                let _ = main_win.show();
+            }
+
+            // Event push thread: emit player state every ~50ms (20Hz).
+            //
+            // 说明：此前 P0-2 曾降为 100ms(10Hz) 以削减 IPC 负担，但频谱数据
+            // 降到 10Hz 后柱子每 100ms 才跳变一次，视觉明显"慢/卡"。频谱是
+            // 唯一需要高频的数据——前端 Spectrum 用 getState() 非订阅读取，
+            // 频谱更新不会触发 React 重渲染，IPC 20Hz 成本可控（渲染层负担
+            // 已由 Canvas 频谱、移除 backdrop-filter、封面阴影外移吸收）。
+            // 故恢复 50ms，保证频谱与状态均响应流畅。
             //
             // Optimization: spectrum is downsampled from 256→64 bands before
             // serialization (frontend only renders 32 bars anyway), and is
@@ -38,6 +59,16 @@ pub fn run() {
             // after the file-change tick) still get emitted to the frontend.
             let mut prev_meta_rev: u64 = 0;
 
+            // A1: idle-push skip. While the player is Idle (no file loaded),
+            // nothing meaningful changes except volume — so we skip the emit
+            // when the state signature is unchanged, and fall back to a low-
+            // rate heartbeat (HEARTBEAT_MS) so late listeners / edge states
+            // still self-heal. This removes the previous always-on 20Hz idle
+            // traffic (full payload + 64 zero spectrum bands every 50ms).
+            let mut prev_signature: Option<(u8, u64, u64, u32, Option<String>, u64, bool, bool)> = None;
+            let mut last_emit = std::time::Instant::now();
+            const HEARTBEAT_MS: std::time::Duration = std::time::Duration::from_millis(2000);
+
             std::thread::spawn(move || {
                 loop {
                     if shutdown.load(Ordering::SeqCst) {
@@ -51,14 +82,7 @@ pub fn run() {
                     }
                     let player = state_ref.lock();
                     let st = player.state();
-                    let state_code = match st {
-                        tt_common::PlaybackState::Idle => 0u8,
-                        tt_common::PlaybackState::Loading => 1,
-                        tt_common::PlaybackState::Playing => 2,
-                        tt_common::PlaybackState::Paused => 3,
-                        tt_common::PlaybackState::Stopped => 4,
-                        tt_common::PlaybackState::Error => 5,
-                    };
+                    let state_code = st.code();
                     let pos = player.position_ms();
                     let dur = player.duration_ms();
                     let vol = (player.volume() * 100.0) as u32;
@@ -88,10 +112,11 @@ pub fn run() {
                             spectrum_peak = sp.peak;
                         }
                     }
-                    // Fill empty spectrum when not playing so frontend can decay.
-                    if spectrum_bands.is_empty() {
-                        spectrum_bands = vec![0.0; SPECTRUM_OUT];
-                    }
+                    // NOTE: no zero-fill here — the frontend Spectrum component
+                    // zeroes its targets whenever state != Playing, and
+                    // applyEventPayload keeps the last spectrum otherwise, so
+                    // omitting the key entirely when not playing is safe and
+                    // avoids 64 zero floats per tick on the wire.
 
                     let file_changed = cur_file != prev_file;
                     // Re-emit metadata if the file changed OR if asynchronously-
@@ -112,6 +137,28 @@ pub fn run() {
                     };
                     drop(player);
 
+                    // A1: skip the emit while Idle and nothing state-relevant
+                    // changed (e.g. only volume/position would matter, and those
+                    // are part of the signature). Volume changes from the tray
+                    // still get through because they alter the signature.
+                    let signature = (
+                        state_code,
+                        pos,
+                        dur,
+                        vol,
+                        cur_file.clone(),
+                        meta_rev,
+                        crossfade_pending,
+                        playback_error.is_some(),
+                    );
+                    if state_code == 0 && Some(&signature) == prev_signature.as_ref()
+                        && last_emit.elapsed() < HEARTBEAT_MS
+                    {
+                        continue;
+                    }
+                    prev_signature = Some(signature);
+                    last_emit = std::time::Instant::now();
+
                     // Update lyrics timing in the same tick so the frontend
                     // doesn't need a separate 100ms invoke polling loop.
                     let lyrics_update = {
@@ -126,8 +173,8 @@ pub fn run() {
                         })
                     };
 
-                    let payload = serde_json::json!({
-                        "state": format!("{:?}", st),
+                    let mut payload = serde_json::json!({
+                        "state": state_code,
                         "positionMs": pos,
                         "durationMs": dur,
                         "volume": vol,
@@ -137,13 +184,20 @@ pub fn run() {
                         // tags arrive asynchronously. Otherwise omit.
                         "metadata": meta.as_ref(),
                         "crossfadePending": crossfade_pending,
-                        "spectrum": { "bands": spectrum_bands, "peak": spectrum_peak },
                         "lyrics": lyrics_update,
                         // Playback error details (null when no error). Present
                         // on every tick while the error persists so the frontend
                         // can't miss it; cleared when a new track starts.
                         "error": playback_error.as_ref(),
                     });
+                    // Spectrum is only meaningful while playing — omit it
+                    // otherwise (the frontend decays its bars independently).
+                    if is_playing {
+                        payload["spectrum"] = serde_json::json!({
+                            "bands": spectrum_bands,
+                            "peak": spectrum_peak,
+                        });
+                    }
 
                     if let Err(e) = app_handle.emit("player-state-update", &payload) {
                         tracing::error!("emit player-state-update failed: {}", e);
@@ -189,8 +243,6 @@ pub fn run() {
             commands::playlist::playlist_rename,
             commands::tags::tags_read,
             commands::tags::tags_write,
-            commands::tags::tags_read_batch,
-            commands::tags::tags_write_batch,
             commands::library::library_scan,
             commands::library::library_get,
             commands::library::library_get_cover,
@@ -205,12 +257,11 @@ pub fn run() {
             commands::lyrics::lyrics_get_metadata,
             commands::lyrics::lyrics_search_online,
             commands::lyrics::lyrics_load_online,
-            commands::lyrics::lyrics_get_servers,
-            commands::lyrics::lyrics_set_servers,
             commands::lyrics::lyrics_save_to_file,
-            commands::lyrics::lyrics_set_token,
-            commands::lyrics::lyrics_get_token,
-            commands::lyrics::lyrics_has_token,
+            commands::lyrics::lyrics_set_cookie,
+            commands::lyrics::lyrics_get_cookie,
+            commands::lyrics::lyrics_has_cookie,
+            commands::lyrics::lyrics_list_providers,
             commands::skin::skin_list,
             commands::skin::skin_get_current,
             commands::skin::skin_apply,
@@ -225,8 +276,14 @@ pub fn run() {
             commands::desktop_lyrics::desktop_lyrics_reset,
             commands::desktop_lyrics::get_cursor_position,
             commands::file_props::file_get_properties,
-            commands::convert::convert_files,
-            commands::convert::convert_get_formats,
+            commands::fonts::fonts_scan,
+            commands::fonts::fonts_add_source_dir,
+            commands::fonts::fonts_remove_source_dir,
+            commands::fonts::fonts_get_settings,
+            commands::fonts::fonts_set_global,
+            commands::fonts::fonts_set_lyrics,
+            commands::fonts::fonts_reset,
+            commands::fonts::fonts_load_base64,
         ])
         .build(tauri::generate_context!())
         .expect("error while building TTPlayer-Next")
@@ -238,6 +295,10 @@ pub fn run() {
                 state.shutdown.store(true, Ordering::SeqCst);
                 state.playlist_saver.flush_now();
                 state.library_saver.flush_now();
+                // 退出兜底：确保最后一次窗口几何已持久化（与实时自动保存互补）。
+                if let Some(main_win) = app_handle.get_webview_window("main") {
+                    window_state::save_on_exit(&main_win);
+                }
                 tracing::info!("TTPlayer-Next exiting");
             }
         });

@@ -1,8 +1,8 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLibraryStore } from '@/stores/library';
 import ArtistCard from './ArtistCard';
-import PaginationBar from './PaginationBar';
 import styles from './Grid.module.css';
+import PaginationBar from './PaginationBar';
 
 const PAGE_SIZE = 24;
 
@@ -59,7 +59,11 @@ export default function ArtistGrid({ filterNames }: Props) {
           <ArtistCard key={artist.name} artist={artist} />
         ))}
       </div>
-      <PaginationBar currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+      <PaginationBar
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={setCurrentPage}
+      />
     </div>
   );
 }

@@ -74,7 +74,9 @@ export default function CreatePlaylistDialog({ mode, initialName, onClose, onSub
         aria-modal="true"
         aria-labelledby="playlist-dialog-title"
       >
-        <h3 id="playlist-dialog-title" className={styles.title}>{title}</h3>
+        <h3 id="playlist-dialog-title" className={styles.title}>
+          {title}
+        </h3>
         <input
           ref={inputRef}
           className={styles.input}

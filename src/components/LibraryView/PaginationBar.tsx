@@ -29,7 +29,9 @@ export default function PaginationBar({ currentPage, totalPages, onPageChange }:
       </button>
       {start > 1 && (
         <>
-          <button type="button" className={styles.btn} onClick={() => onPageChange(1)}>1</button>
+          <button type="button" className={styles.btn} onClick={() => onPageChange(1)}>
+            1
+          </button>
           {start > 2 && <span className={styles.ellipsis}>…</span>}
         </>
       )}

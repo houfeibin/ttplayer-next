@@ -380,6 +380,10 @@ impl AudioOutput {
             std::collections::VecDeque::with_capacity(4096);
         // Reused source-frame scratch for ring reads (avoids per-process alloc).
         let mut resample_scratch: Vec<[f32; 2]> = Vec::with_capacity(1024);
+        // Reused pre-volume interleaved scratch fed to the spectrum analyzer.
+        // The spectrum reflects the decoded music itself, independent of the
+        // output gain — otherwise muting (volume 0) would zero out the bars.
+        let mut spec_scratch: Vec<f32> = Vec::with_capacity(4096);
 
         let stream = device.build_output_stream(
             &stream_config,
@@ -460,16 +464,19 @@ impl AudioOutput {
                     // buffer. If the resampler underproduced (warm-up / sustained
                     // underrun), the missing samples are silence — preferable to
                     // repeating stale audio.
+                    spec_scratch.clear();
                     for out_frame in 0..frame_count {
-                        let l = out_buf.pop_front().unwrap_or(0.0) * vol;
-                        let r = out_buf.pop_front().unwrap_or(0.0) * vol;
-                        data[out_frame * device_channels] = l;
+                        let l = out_buf.pop_front().unwrap_or(0.0);
+                        let r = out_buf.pop_front().unwrap_or(0.0);
+                        spec_scratch.push(l);
+                        spec_scratch.push(r);
+                        data[out_frame * device_channels] = l * vol;
                         if device_channels >= 2 {
-                            data[out_frame * device_channels + 1] = r;
+                            data[out_frame * device_channels + 1] = r * vol;
                         }
                     }
                     ring_ref.advance_read(src_consumed_this_cb);
-                    spectrum_feed.lock().feed_interleaved(data);
+                    spectrum_feed.lock().feed_interleaved(&spec_scratch);
                     spectrum_wakeup_cb.signal();
                     return;
                 }
@@ -498,6 +505,12 @@ impl AudioOutput {
 
                 let mut actual_src_consumed = 0.0f64;
 
+                // Collect pre-volume samples for the spectrum analyzer so the
+                // bars reflect the decoded music, not the output gain (muting
+                // must not blank the spectrum).
+                spec_scratch.clear();
+                spec_scratch.reserve(frame_count * 2);
+
                 for out_frame in 0..frame_count {
                     let src_pos = read_pos + out_frame as f64 * rate_ratio;
                     let src_idx = src_pos as u64;
@@ -511,6 +524,8 @@ impl AudioOutput {
                         for ch in 0..device_channels {
                             data[out_frame * device_channels + ch] = 0.0;
                         }
+                        spec_scratch.push(0.0);
+                        spec_scratch.push(0.0);
                         continue;
                     }
 
@@ -526,14 +541,17 @@ impl AudioOutput {
                     let left = if ok1 { s0_l * w0 + s1_l * w1 } else { s0_l };
                     let right = if ok1 { s0_r * w0 + s1_r * w1 } else { s0_r };
 
+                    spec_scratch.push(left);
+                    spec_scratch.push(right);
+
                     data[out_frame * device_channels] = left * vol;
                     if device_channels >= 2 {
                         data[out_frame * device_channels + 1] = right * vol;
                     }
                 }
 
-                // Feed output to spectrum analyzer
-                spectrum_feed.lock().feed_interleaved(data);
+                // Feed pre-volume samples to spectrum analyzer
+                spectrum_feed.lock().feed_interleaved(&spec_scratch);
                 spectrum_wakeup_cb.signal();
 
                 // Advance read_pos once (single lock + single notify) instead of

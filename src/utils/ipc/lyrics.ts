@@ -63,37 +63,27 @@ export async function lyricsLoadOnline(source: string, id: string): Promise<bool
   return invoke('lyrics_load_online', { source, id });
 }
 
-/** Get the list of configured lyrics server URLs (in priority order). */
-export async function lyricsGetServers(): Promise<string[]> {
-  return invoke('lyrics_get_servers');
-}
-
-/**
- * Replace the lyrics server list.
- * Each entry must be a TTPlayer-compatible LRC server base URL.
- * Servers are queried in order with failover.
- * Returns the resulting (deduplicated, non-empty) server list.
- */
-export async function lyricsSetServers(urls: string[]): Promise<string[]> {
-  return invoke('lyrics_set_servers', { urls });
-}
-
 /** Save the currently loaded lyrics to `{audio_stem}.lrc` in the same directory. */
 export async function lyricsSaveToFile(audioPath: string): Promise<string> {
   return invoke('lyrics_save_to_file', { audioPath });
 }
 
-/** Set the API token for online lyrics search. Validates and persists the token. */
-export async function lyricsSetToken(token: string): Promise<string> {
-  return invoke('lyrics_set_token', { token });
+/** Set the cookie for a specific lyrics provider (empty string clears it). */
+export async function lyricsSetCookie(provider: string, cookie: string): Promise<void> {
+  return invoke('lyrics_set_cookie', { provider, cookie });
 }
 
-/** Get the current API token (empty string if not set). */
-export async function lyricsGetToken(): Promise<string> {
-  return invoke('lyrics_get_token');
+/** Get the cookie for a specific provider (empty string if not set). */
+export async function lyricsGetCookie(provider: string): Promise<string> {
+  return invoke('lyrics_get_cookie', { provider });
 }
 
-/** Check if a token is currently configured. */
-export async function lyricsHasToken(): Promise<boolean> {
-  return invoke('lyrics_has_token');
+/** Check if a cookie is configured for the given provider. */
+export async function lyricsHasCookie(provider: string): Promise<boolean> {
+  return invoke('lyrics_has_cookie', { provider });
+}
+
+/** List all supported lyrics provider names. */
+export async function lyricsListProviders(): Promise<string[]> {
+  return invoke('lyrics_list_providers');
 }

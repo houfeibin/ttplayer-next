@@ -17,7 +17,7 @@
 .title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
   letter-spacing: 0.5px;
 }
 

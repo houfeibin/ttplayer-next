@@ -1,7 +1,7 @@
-import { useRef, useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useLyricsStore } from '@/stores/lyrics';
-import { seek } from '@/utils/ipc';
 import type { LrcLine } from '@/utils/ipc';
+import { seek } from '@/utils/ipc';
 
 export default function FullscreenLyrics() {
   const { lines, currentIndex, progress, hasLyrics, addOffset } = useLyricsStore();
@@ -20,11 +20,14 @@ export default function FullscreenLyrics() {
     void seek(timeMs);
   }, []);
 
-  const handleWheel = useCallback((e: React.WheelEvent) => {
-    if (!hasLyrics) return;
-    e.preventDefault();
-    addOffset(e.deltaY > 0 ? -500 : 500);
-  }, [hasLyrics, addOffset]);
+  const handleWheel = useCallback(
+    (e: React.WheelEvent) => {
+      if (!hasLyrics) return;
+      e.preventDefault();
+      addOffset(e.deltaY > 0 ? -500 : 500);
+    },
+    [hasLyrics, addOffset],
+  );
 
   if (!hasLyrics) {
     return (
@@ -42,27 +45,24 @@ export default function FullscreenLyrics() {
         const isPast = currentIndex !== null && i < currentIndex;
         return (
           <div
-            key={`${i}-${line.timeMs}`}
-            ref={(el) => { lineRefs.current[i] = el; }}
+            key={`${line.timeMs}-${line.text}`}
+            ref={(el) => {
+              lineRefs.current[i] = el;
+            }}
             className={`fs-lyrics-line${isActive ? ' fs-lyrics-active' : ''}${isPast ? ' fs-lyrics-past' : ''}`}
             onClick={() => handleLineClick(line.timeMs)}
           >
-            {isActive && line.words ? (
-              <span className="fs-karaoke-line">
-                {line.words.map((word, wi) => {
-                  const lineDuration = line.words!.length > 1
-                    ? line.words![line.words!.length - 1].timeMs - line.timeMs
-                    : 5000;
-                  const wordProgress = lineDuration > 0
-                    ? (word.timeMs - line.timeMs) / lineDuration
-                    : wi / Math.max(line.words!.length - 1, 1);
-                  const isSung = progress >= wordProgress;
-                  return (
-                    <span key={wi} className={`fs-word${isSung ? ' fs-word-sung' : ''}`}>
-                      {word.text}
-                    </span>
-                  );
-                })}
+            {isActive ? (
+              <span
+                className="fs-karaoke-line"
+                style={
+                  {
+                    '--fs-karaoke-fill-right': `${((1 - Math.max(0, Math.min(1, progress))) * 100).toFixed(2)}%`,
+                  } as React.CSSProperties
+                }
+              >
+                <span className="fs-karaoke-base">{line.text || '♪ ♪ ♪'}</span>
+                <span className="fs-karaoke-shine">{line.text || '♪ ♪ ♪'}</span>
               </span>
             ) : (
               <span>{line.text || '♪ ♪ ♪'}</span>

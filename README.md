@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.3.0-blue">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.0-blue">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-1.96+-orange">
   <img alt="React" src="https://img.shields.io/badge/React-19-black">
@@ -64,9 +64,11 @@ TTPlayer-Next 是一款高性能、轻量级的跨平台桌面音乐播放器，
 ### 歌词
 
 - 本地歌词加载（支持多种格式）
-- 在线歌词搜索与下载
+- 在线歌词搜索与下载：**双源直连**（网易云 weapi + QQ 音乐 musicu.fcg），failover 搜索
+- 逐字歌词：YRC / QRC 解析为增强 LRC，驱动卡拉OK式逐字高亮
+- 每源独立 Cookie 认证：支持匿名访问公共内容，登录后可解锁会员歌词
 - 自动匹配歌词
-- 歌词保存到文件
+- 歌词保存到文件（保留逐字时序的增强 LRC）
 - 桌面歌词悬浮窗（独立窗口，支持字体、颜色、大小自定义）
 - 卡拉OK式逐行高亮
 
@@ -81,18 +83,13 @@ TTPlayer-Next 是一款高性能、轻量级的跨平台桌面音乐播放器，
 
 - 读取音频文件属性（比特率、采样率、时长等）
 - 标签编辑（ID3v2、FLAC、APE 等）
-- 批量标签编辑：多选文件 + 独立窗口 + 字段级应用开关 + 覆盖/仅填充空字段双模式
 - 文件属性对话框
-
-### 格式转换
-
-- 音频格式转换
-- 多格式输出支持
 
 ### 个性化
 
 - 皮肤系统：安装、切换、管理自定义皮肤（.ttskin 包）
-- 主题模式：亮色 / 暗色
+- 主题模式：亮色 / 暗色 / 跟随系统
+- 统一字体系统：集中管理全局界面字体与歌词字体（系统字体 / 精选字体 / 自定义文件字体）
 - 迷你模式
 - 全局热键支持
 
@@ -143,14 +140,22 @@ ttplayer-next/
 ├── src/                          # React 前端
 │   ├── components/
 │   │   ├── MainPanel/            # 主面板（播放控制、频谱、歌词、播放列表）
-│   │   │   ├── Equalizer.tsx
-│   │   │   ├── LyricsPanel.tsx
-│   │   │   ├── Spectrum.tsx
+│   │   │   ├── TitleBar.tsx / ControlsBar.tsx / SongInfo.tsx
+│   │   │   ├── StatusBar.tsx / AddMenu.tsx / PlayModeMenu.tsx
+│   │   │   ├── Equalizer.tsx / LyricsPanel.tsx / Spectrum.tsx
+│   │   │   ├── PlaylistPanel.tsx / PlaylistTabs.tsx / PlaylistRow.tsx
+│   │   │   ├── useWindowMode.ts
 │   │   │   └── MainPanel.tsx
-│   │   ├── SettingsPanel.tsx     # 设置面板
+│   │   ├── settings/             # 设置面板分区组件（左侧导航布局）
+│   │   │   ├── AudioSection.tsx / LyricsSection 系 / SkinSection.tsx
+│   │   │   ├── FontsSection.tsx / AboutSection.tsx
+│   │   │   └── constants.ts
+│   │   ├── icon/                 # 统一图标系统（SVG Sprite + 注册表）
+│   │   │   ├── Icon.tsx / IconSprite.tsx / icons.tsx
+│   │   │   ├── registry.ts / index.ts
+│   │   ├── FontProvider.tsx      # 字体运行时注入与同步
+│   │   ├── SettingsPanel.tsx     # 设置面板（导航 + 内容）
 │   │   ├── TagEditor.tsx         # 标签编辑器
-│   │   ├── BatchTagEditor.tsx    # 批量标签编辑器
-│   │   ├── FormatConverter.tsx   # 格式转换器
 │   │   ├── FilePropertiesDialog.tsx
 │   │   ├── MiniMode.tsx          # 迷你模式
 │   │   └── SkinSelector.tsx     # 皮肤选择器
@@ -158,8 +163,6 @@ ttplayer-next/
 │   ├── stores/                   # Zustand 状态管理
 │   ├── skins/                    # 内置皮肤资源
 │   ├── utils/                    # 工具函数（IPC 封装等）
-│   ├── batch-editor.tsx          # 批量编辑独立窗口入口
-│   ├── batch-editor.html         # 批量编辑独立页面
 │   └── App.tsx
 ├── src-tauri/                    # Tauri 应用（Rust）
 │   ├── src/
@@ -168,13 +171,18 @@ ttplayer-next/
 │   │   │   ├── playlist.rs
 │   │   │   ├── lyrics.rs
 │   │   │   ├── tags.rs
-│   │   │   ├── convert.rs
-│   │   │   ├── skin.rs
+│   │   │   ├── fonts.rs
+│   │   │   ├── skin.rs / theme.rs
 │   │   │   ├── desktop_lyrics.rs
 │   │   │   └── ...
+│   │   ├── cookie_store.rs       # 歌词 Cookie 安全存储（OS 凭据管理器）
+│   │   ├── window_state.rs       # 窗口位置记忆与恢复
 │   │   ├── hotkeys.rs            # 全局快捷键
 │   │   ├── tray.rs               # 系统托盘
 │   │   └── state.rs              # 应用状态
+│   ├── capabilities/             # 按窗口拆分的最小权限
+│   │   ├── main.json
+│   │   └── lyrics-desktop.json
 │   └── tauri.conf.json           # Tauri 配置
 ├── crates/                       # Rust 工作区子项目
 │   ├── tt-common/                # 通用类型与常量
@@ -182,7 +190,10 @@ ttplayer-next/
 │   │   └── src/
 │   │       ├── codecs/           # 编解码器适配
 │   │       ├── dsp/              # 数字信号处理（EQ、淡入淡出、频谱、环绕）
-│   │       ├── lyrics/           # 歌词解析与同步
+│   │       ├── lyrics/           # 歌词解析、同步、在线服务
+│   │       │   ├── crypto.rs     #   网易云 weapi 加密 + QQ DES 解密
+│   │       │   ├── netease.rs / qqmusic.rs   # 双源歌词 provider
+│   │       │   ├── lrc_convert.rs / parser.rs / timing.rs
 │   │       └── player/           # 播放器传输层
 │   ├── tt-tags/                  # 标签读写
 │   └── tt-playlist/              # 播放列表管理
@@ -263,7 +274,8 @@ npm run tauri build
 ### 歌词
 
 - 加载本地歌词：在歌词面板右键选择「加载歌词文件」
-- 在线搜索：选择「在线搜索歌词」并从结果中选择
+- 在线搜索：选择「在线搜索歌词」并从结果中选择（网易云优先，失败自动回退 QQ 音乐）
+- Cookie 认证：在设置「歌词」页填写网易云 / QQ 音乐 Cookie，可解锁会员歌词；不填写亦可匿名获取公共歌词
 - 桌面歌词：在设置中开启桌面歌词悬浮窗
 
 ### 均衡器
@@ -335,26 +347,30 @@ TTPlayer-Next 通过 Tauri 的 IPC 机制暴露了一系列命令，前端通过
 | `lyrics_load` | 加载本地歌词 |
 | `lyrics_search` | 搜索歌词 |
 | `lyrics_auto_load` | 自动匹配加载 |
-| `lyrics_search_online` | 在线搜索 |
-| `lyrics_load_online` | 加载在线歌词 |
-| `lyrics_save_to_file` | 保存歌词到文件 |
+| `lyrics_search_online` | 在线搜索（双源 failover：网易云优先 → QQ 音乐回退） |
+| `lyrics_load_online` | 加载在线歌词（按 `source` 路由：weapi / musicu.fcg） |
+| `lyrics_save_to_file` | 保存歌词到文件（保留逐字时序的增强 LRC） |
 | `lyrics_get_lines` | 获取歌词行 |
-| `lyrics_get_servers` / `lyrics_set_servers` | 获取/设置歌词服务器 |
+| `lyrics_set_cookie` / `lyrics_get_cookie` / `lyrics_has_cookie` | 设置 / 获取 / 查询某 provider 的 Cookie（netease / qqmusic） |
+| `lyrics_list_providers` | 列出可用歌词 provider |
 
 ### 标签与文件
 
 | 命令 | 说明 |
 |------|------|
 | `tags_read` / `tags_write` | 读取/写入标签 |
-| `tags_read_batch` / `tags_write_batch` | 批量读取/写入标签 |
 | `file_get_properties` | 获取文件属性 |
 
-### 格式转换
+### 字体
 
 | 命令 | 说明 |
 |------|------|
-| `convert_files` | 转换音频文件 |
-| `convert_get_formats` | 获取支持的输出格式 |
+| `fonts_scan` | 扫描系统字体（按平台识别字体目录） |
+| `fonts_add_source_dir` / `fonts_remove_source_dir` | 添加 / 移除自定义字体来源目录 |
+| `fonts_get_settings` | 获取字体设置（全局字体 / 歌词字体） |
+| `fonts_set_global` / `fonts_set_lyrics` | 设置全局界面字体 / 歌词字体 |
+| `fonts_load_base64` | 按 family 读取自定义字体文件并返回 base64 |
+| `fonts_reset` | 恢复默认字体 |
 
 ### 皮肤与主题
 
@@ -364,7 +380,7 @@ TTPlayer-Next 通过 Tauri 的 IPC 机制暴露了一系列命令，前端通过
 | `skin_apply` | 应用皮肤 |
 | `skin_install` | 安装皮肤 |
 | `skin_delete` | 删除皮肤 |
-| `theme_get_mode` / `theme_set_mode` | 获取/设置主题 |
+| `theme_get_mode` / `theme_set_mode` | 获取/设置主题模式（亮色 / 暗色 / 跟随系统） |
 
 ### 桌面歌词
 
@@ -380,8 +396,9 @@ TTPlayer-Next 通过 Tauri 的 IPC 机制暴露了一系列命令，前端通过
 
 | 事件 | 说明 |
 |------|------|
-| `player-state-update` | 播放状态更新（约 20fps，含位置、音量、频谱、歌词） |
+| `player-state-update` | 播放状态更新（约 20fps，含位置、音量、频谱、歌词；Idle 时降频发送） |
 | `desktop-lyrics-settings-changed` | 桌面歌词设置变更（跨窗口同步） |
+| `fonts-settings-changed` | 字体设置变更（跨窗口同步） |
 
 > 注：`desktop_lyrics_set` 命令参数使用 camelCase 键名（`fontSize`、`fontFamily`、`fontColor`），Tauri 2 会自动转换为 Rust 的 snake_case 参数。
 
@@ -430,7 +447,7 @@ cargo fmt --all
 
 ### 架构说明
 
-- **事件推送线程**：后端在 `setup` 中启动一个后台线程，每 50ms（20fps）向前端推送 `player-state-update` 事件，包含播放状态、位置、音量、频谱（下采样 256→64 频段）、歌词同步信息。元数据（含 base64 封面图）仅在文件切换或标签异步读取完成时推送，避免每帧传输大体积数据。
+- **事件推送线程**：后端在 `setup` 中启动一个后台线程，每 50ms（20fps）向前端推送 `player-state-update` 事件，包含播放状态、位置、音量、频谱（下采样 256→64 频段）、歌词同步信息。元数据（含 base64 封面图）仅在文件切换或标签异步读取完成时推送，避免每帧传输大体积数据。空闲优化：处于 `Idle` 且状态签名未变化、未到心跳间隔（约 1s）时跳过推送；非播放状态省略 `spectrum` 字段（前端自动归零），减少挂机时的 IPC 空转。
 - **状态管理**：后端使用 `Arc<Mutex<...>>` 与 `parking_lot` 管理共享状态；前端使用 Zustand store 镜像后端状态。
 - **DSP 子系统**：均衡器、交叉淡入淡出、频谱分析、环绕声等均以独立子模块实现，使用各自的细粒度锁，避免阻塞传输层。
 - **歌词引擎**：随事件推送线程同步更新当前行索引与进度，前端无需单独轮询。
@@ -508,6 +525,55 @@ cargo test -p tt-common -p tt-core -p tt-tags -p tt-playlist
 常用 type：`feat`（新功能）、`fix`（修复）、`refactor`（重构）、`docs`（文档）、`test`（测试）、`chore`（构建/工具）。
 
 ## 版本变更记录
+
+### v0.4.0
+
+本次发布为次版本更新，聚焦于歌词服务全新架构（双源直连 + 逐字歌词 + 安全 Cookie 存储）、统一字体与图标系统、设置页体验重构、前后端组件拆分与性能优化，并移除格式转换与批量标签编辑功能。
+
+#### 新增功能
+
+- **歌词服务全新架构**：在线歌词由第三方聚合 API（52vmy）替换为**网易云 + QQ 音乐官方接口直连**，支持 failover 搜索（网易云优先 → QQ 音乐回退）。`LyricsProviderRegistry` 统一管理多 provider，按 `source` 字段路由歌词获取
+  - 网易云：weapi 加密（AES-128-CBC 双层 + 教科书 RSA），端点 `music.163.com/weapi/*`
+  - QQ 音乐：`musicu.fcg` 直连，逐字歌词经 3-stage DES-EDE2 解密 + zlib inflate
+- **逐字歌词支持**：YRC / QRC 逐字格式解析为增强 LRC（`[mm:ss.xx]<mm:ss.xx>word`），复用 `KaraokeLine` 组件实现卡拉OK逐字高亮，主界面与桌面歌词窗口均生效
+- **双源 Cookie 认证**：每 provider 独立 Cookie，支持匿名访问公共内容，填写后可解锁会员歌词
+- **歌词 Cookie 安全存储**：Cookie 从明文 JSON 迁移至 **OS 安全凭据管理器**（Windows DPAPI/Credential Manager、macOS Keychain、Linux keyutils）；旧明文 `lyrics_cookies.json` 启动时自动迁移并删除，keyring 不可用时才回退明文并告警
+- **增强 LRC 持久化**：`lrcfile_to_string` 序列化时保留 `words` 逐字时序，在线获取的歌词保存到磁盘后仍可复现逐字高亮
+- **统一字体系统**：新增 `FontsSection` 集中管理字体来源目录、**全局界面字体**与**歌词字体**（系统字体 / 精选字体 / 自定义文件字体合并为单个下拉）；自定义字体文件拷贝到应用数据目录持久化，经 base64 data URI 注册字体族。`FontProvider` 运行时注入 `--font-body` 并监听 `fonts-settings-changed` 跨窗口实时同步
+- **设置页全新布局**：设置面板改为左侧导航 + 右侧内容区（音频 / 歌词 / 外观 / 关于）；<640px 时切换为横向滚动导航的纵向布局。`SettingsPanel` 按职责拆分为 `settings/` 目录下的 `AudioSection`、`CookieSection`、`MainLyricsSection`、`DesktopLyricsSection`、`FontsSection`、`SkinSection`、`AboutSection`
+- **统一图标系统**（Project C 阶段一）：新增 `Icon` 组件与运行时 SVG Sprite 注入（`IconSprite` 将 `ICON_SYMBOLS` 内联注入 DOM），`registry.ts` 统一管理图标 key、来源类型（sprite/image/glyph/emoji）与皮肤图标覆盖；重新设计了迷你模式与均衡器按钮图标（24×24 矢量、统一描边与圆角）
+- **主窗口固定尺寸 + 位置记忆**：主窗口固定 400×600、不可缩放、禁用最大化；`window_state.rs` 持久化窗口位置（原子写入 `.tmp` + rename、显示器可见性校验、move/resize 防抖 250ms 落盘、异常时回退居中）
+- **主题模式完善**：支持亮色 / 暗色 / 跟随系统三种模式，设置「外观」与皮肤选择页均可切换并实时同步
+- **右键菜单控制**：新增全局右键菜单治理，仅自定义标题栏左上角显示上下文菜单（设置 / 媒体库 / 皮肤 / 全屏），其余区域禁用系统右键
+- **窗口权限最小化**：capabilities 按窗口拆分 `main.json`（完整窗口控制 + webview 创建）与 `lyrics-desktop.json`（关闭 / 尺寸 / 位置 / 鼠标穿透），收敛攻击面
+
+#### 修复的问题
+
+- **歌词 Cookie 明文落盘**：网易 / QQ 凭据原明文写入 `lyrics_cookies.json`，现改用 OS 凭据管理器加密存储（见「新增功能」）
+- **窗口位置丢失 / 闪现**：应用重启后主窗口位置不记忆且启动时闪现，现通过 `window_state.rs` 记录位置、`visible:false` + 恢复后再 `show()` 消除闪烁
+
+#### 性能改进
+
+- **空闲推送降频**（P0）：`Idle` 且状态签名未变化、未到心跳间隔时跳过 `player-state-update` emit，长挂机时 IPC 空转近乎归零
+- **频谱负载削减**（P0）：非播放状态不再每 tick 传输 64 个零值频谱字段，前端 `Spectrum` 组件对非 Playing 状态自动归零
+- **元数据按需推送**：仅在文件切换或标签异步读取刚完成时才 Clone 并推送含 base64 封面的 metadata，避免每 50ms 持锁传输大体积数据
+
+#### 工程与维护
+
+- **组件拆分**：`SettingsPanel` 拆分为各 Section 子组件；`MainPanel` 拆出 `TitleBar`、`ControlsBar`、`SongInfo`、`StatusBar`、`AddMenu`、`PlayModeMenu` 与 `useWindowMode` hook，单文件体积显著下降
+- **lint 体系落地**：新增 `biome.json` 启用推荐规则，ci.yml 接入 `npm run lint`
+- **文档与残留清理**：删除根目录噪音文件 `1.md` / `2.md`、旧批量编辑页面 `batch-editor.html`
+
+#### 重大变更
+
+- **移除格式转换功能**：删除「格式转换」UI、`format_converter` 相关命令（`convert_files` / `convert_get_formats`）及底层 `convert` 模块
+- **移除批量标签编辑功能**：删除「批量标签编辑」独立窗口与相关命令（`tags_read_batch` / `tags_write_batch`）
+- **歌词服务 API 破坏性变更**：
+  - 移除 `lyrics_set_token` / `lyrics_get_token` / `lyrics_has_token`、`lyrics_get_servers` / `lyrics_set_servers`
+  - 新增 `lyrics_set_cookie` / `lyrics_get_cookie` / `lyrics_has_cookie` / `lyrics_list_providers`
+  - 旧 `lyrics_token` 文件不再读取；`lyrics_cookies.json` 明文文件启动时自动迁移至 OS 凭据管理器后删除
+
+---
 
 ### v0.3.0
 

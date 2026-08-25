@@ -1,15 +1,18 @@
-import { useState, useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { Icon } from '@/components/icon';
+import { applySkin } from '@/components/SkinProvider';
+import { useHotkeys } from '@/hooks/useHotkeys';
+import { usePlaybackActions } from '@/hooks/usePlaybackActions';
 import { usePlayerStore } from '@/stores/player';
 import { useSkinStore } from '@/stores/skin';
-import { usePlaybackActions } from '@/hooks/usePlaybackActions';
-import { useHotkeys } from '@/hooks/useHotkeys';
-import { applySkin } from '@/components/SkinProvider';
+import ProgressBar from '../ProgressBar';
+import VolumeSlider from '../VolumeSlider';
 
 const SKIN_COLORS: Record<string, string> = {
-  'default': '#7c3aed',
+  default: '#7c3aed',
   'ttplayer-blue': '#4a8db7',
-  'green': '#22c55e',
-  'rose': '#e11d48',
+  green: '#22c55e',
+  rose: '#e11d48',
 };
 
 interface FullscreenControlsProps {
@@ -18,11 +21,9 @@ interface FullscreenControlsProps {
 
 export default function FullscreenControls({ onExit }: FullscreenControlsProps) {
   const state = usePlayerStore((s) => s.state);
-  const positionMs = usePlayerStore((s) => s.positionMs);
-  const durationMs = usePlayerStore((s) => s.durationMs);
   const volume = usePlayerStore((s) => s.volume);
   const { currentSkinId, availableSkins } = useSkinStore();
-  const { handleProgressClick, handleVolumeChange, formatTime, progressPercent } = usePlaybackActions();
+  const { handleVolumeChange } = usePlaybackActions();
   const { handlePlayPause, handlePrev, handleNext } = useHotkeys();
   const [showSkinSwitcher, setShowSkinSwitcher] = useState(false);
 
@@ -35,47 +36,58 @@ export default function FullscreenControls({ onExit }: FullscreenControlsProps) 
 
   return (
     <div className="fs-controls">
-      <div className="fs-progress-row">
-        <span className="fs-time">{formatTime(positionMs)}</span>
-        <div className="fs-progress-track" onClick={handleProgressClick}>
-          <div className="fs-progress-fill" style={{ width: `${progressPercent}%` }} />
-        </div>
-        <span className="fs-time">{formatTime(durationMs)}</span>
-      </div>
+      <ProgressBar layout="fullscreen" />
 
       <div className="fs-buttons-row">
         <div className="fs-buttons-left">
-          <button className="fs-btn" onClick={handlePrev} title="上一首" disabled={isIdle} type="button">⏮</button>
-          <button className="fs-btn fs-btn-play" onClick={handlePlayPause} title="播放/暂停" disabled={isIdle} type="button">
-            {state === 'Playing' ? (
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <rect x="6" y="5" width="4" height="14" rx="1" />
-                <rect x="14" y="5" width="4" height="14" rx="1" />
-              </svg>
-            ) : (
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M7 5 L17 12 L7 19 Z" />
-              </svg>
-            )}
+          <button
+            className="fs-btn"
+            onClick={handlePrev}
+            title="上一首"
+            disabled={isIdle}
+            type="button"
+          >
+            <Icon name="prev" size={22} />
           </button>
-          <button className="fs-btn" onClick={handleNext} title="下一首" disabled={isIdle} type="button">⏭</button>
+          <button
+            className="fs-btn fs-btn-play"
+            onClick={handlePlayPause}
+            title="播放/暂停"
+            disabled={isIdle}
+            type="button"
+          >
+            <Icon name={state === 'Playing' ? 'pause' : 'play'} size={24} />
+          </button>
+          <button
+            className="fs-btn"
+            onClick={handleNext}
+            title="下一首"
+            disabled={isIdle}
+            type="button"
+          >
+            <Icon name="next" size={22} />
+          </button>
         </div>
 
         <div className="fs-buttons-right">
           <div className="fs-volume">
-            <span className="fs-vol-icon">🔊</span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={volume}
+            <Icon name="volume" size={16} className="fs-vol-icon" />
+            <VolumeSlider
+              volume={volume}
               onChange={handleVolumeChange}
-              className="fs-vol-slider"
-              style={{ ['--vol-pct' as string]: `${volume}%` }}
+              css={{ track: 'fs-vol-slider', fill: 'fs-vol-fill', thumb: 'fs-vol-thumb' }}
+              ariaLabel="音量"
             />
           </div>
 
-          <button className="fs-btn fs-btn-skin" onClick={() => setShowSkinSwitcher((v) => !v)} title="皮肤切换" type="button">🎨</button>
+          <button
+            className="fs-btn fs-btn-skin"
+            onClick={() => setShowSkinSwitcher((v) => !v)}
+            title="皮肤切换"
+            type="button"
+          >
+            <Icon name="skin" size={18} />
+          </button>
           {showSkinSwitcher && (
             <div className="fs-skin-switcher">
               {availableSkins.map((skin) => (
@@ -91,7 +103,9 @@ export default function FullscreenControls({ onExit }: FullscreenControlsProps) 
             </div>
           )}
 
-          <button className="fs-btn fs-btn-exit" onClick={onExit} title="退出全屏" type="button">⛶</button>
+          <button className="fs-btn fs-btn-exit" onClick={onExit} title="退出全屏" type="button">
+            <Icon name="fullscreen" size={18} />
+          </button>
         </div>
       </div>
     </div>

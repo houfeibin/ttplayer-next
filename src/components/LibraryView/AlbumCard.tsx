@@ -1,4 +1,5 @@
 import { useLazyCover } from '@/hooks/useLazyCover';
+import { Icon } from '@/components/icon';
 import { useLibraryStore } from '@/stores/library';
 import type { LibraryAlbum } from '@/utils/ipc/library';
 import styles from './AlbumCard.module.css';
@@ -31,11 +32,17 @@ export default function AlbumCard({ album }: Props) {
         {coverUrl ? (
           <img src={coverUrl} alt="" loading="lazy" />
         ) : (
-          <span className={styles.placeholder} aria-hidden="true">🎵</span>
+          <span className={styles.placeholder} aria-hidden="true">
+            <Icon name="music" size={22} />
+          </span>
         )}
       </div>
-      <div className={styles.title} title={album.title}>{album.title}</div>
-      <div className={styles.artist} title={album.albumArtist}>{album.albumArtist}</div>
+      <div className={styles.title} title={album.title}>
+        {album.title}
+      </div>
+      <div className={styles.artist} title={album.albumArtist}>
+        {album.albumArtist}
+      </div>
       <div className={styles.meta}>
         {album.year && <span className={styles.year}>{album.year}</span>}
         <span className={styles.trackCount}>{album.trackCount} 首</span>

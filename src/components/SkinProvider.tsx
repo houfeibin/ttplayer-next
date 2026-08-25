@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
 import { emitTo } from '@tauri-apps/api/event';
+import { useEffect } from 'react';
 import { useSkinStore } from '@/stores/skin';
-import { skinList, skinGetCurrent, skinApply } from '@/utils/ipc';
+import { skinApply, skinGetCurrent, skinList } from '@/utils/ipc';
 
 /**
  * SkinProvider — injects CSS variables from the active skin into :root.
@@ -16,10 +16,7 @@ export default function SkinProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     (async () => {
       try {
-        const [skins, currentId] = await Promise.all([
-          skinList(),
-          skinGetCurrent(),
-        ]);
+        const [skins, currentId] = await Promise.all([skinList(), skinGetCurrent()]);
         setAvailableSkins(skins);
         setCurrentSkinId(currentId);
 
@@ -73,10 +70,9 @@ async function emitSkinChanged(payload: { skinId: string; css: string }): Promis
   let lastErr: unknown = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      // 通知桌面歌词窗口和批量编辑器窗口（如果打开）
+      // 通知桌面歌词窗口（如果打开）
       await Promise.allSettled([
         emitTo('lyrics-desktop', 'skin-changed', payload),
-        emitTo('batch-editor', 'skin-changed', payload),
       ]);
       return;
     } catch (e) {

@@ -1,4 +1,5 @@
 import { useLazyCover } from '@/hooks/useLazyCover';
+import { Icon } from '@/components/icon';
 import { useLibraryStore } from '@/stores/library';
 import type { LibraryArtist } from '@/utils/ipc/library';
 import styles from './ArtistCard.module.css';
@@ -31,11 +32,17 @@ export default function ArtistCard({ artist }: Props) {
         {coverUrl ? (
           <img src={coverUrl} alt="" loading="lazy" />
         ) : (
-          <span className={styles.placeholder} aria-hidden="true">👤</span>
+          <span className={styles.placeholder} aria-hidden="true">
+            <Icon name="user" size={22} />
+          </span>
         )}
       </div>
-      <div className={styles.name} title={artist.name}>{artist.name}</div>
-      <div className={styles.stats}>{artist.albumCount} 张专辑 · {artist.trackCount} 首</div>
+      <div className={styles.name} title={artist.name}>
+        {artist.name}
+      </div>
+      <div className={styles.stats}>
+        {artist.albumCount} 张专辑 · {artist.trackCount} 首
+      </div>
     </button>
   );
 }

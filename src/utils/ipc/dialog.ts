@@ -1,9 +1,24 @@
 import { open } from '@tauri-apps/plugin-dialog';
 
 const AUDIO_EXTENSIONS = [
-  'flac', 'mp3', 'wav', 'ape', 'tak', 'ogg', 'opus',
-  'm4a', 'aac', 'alac', 'wma', 'mpc', 'ac3', 'dts',
-  'mod', 'xm', 's3m', 'it',
+  'flac',
+  'mp3',
+  'wav',
+  'ape',
+  'tak',
+  'ogg',
+  'opus',
+  'm4a',
+  'aac',
+  'alac',
+  'wma',
+  'mpc',
+  'ac3',
+  'dts',
+  'mod',
+  'xm',
+  's3m',
+  'it',
 ];
 
 /** Open file dialog and return selected path */
@@ -22,7 +37,7 @@ export async function openFilesDialog(): Promise<string[]> {
     filters: [{ name: 'Audio', extensions: AUDIO_EXTENSIONS }],
   });
   if (!selected) return [];
-  return Array.isArray(selected) ? selected as string[] : [selected as string];
+  return Array.isArray(selected) ? (selected as string[]) : [selected as string];
 }
 
 /** Open folder dialog and return selected folder path (or null). */

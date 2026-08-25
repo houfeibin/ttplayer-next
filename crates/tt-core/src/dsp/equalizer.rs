@@ -35,7 +35,9 @@ impl Equalizer {
             band_gains: [0.0f64; EQ_BAND_COUNT],
             preamp: 0.0,
             sample_rate,
-            channels: 2,
+            // 0 = "unconfigured": first process() call reconciles against the
+            // buffer's channel count and allocates per-band state.
+            channels: 0,
             enabled: true,
         }
     }
@@ -122,5 +124,137 @@ impl AudioProcessor for Equalizer {
 
     fn reset(&mut self) {
         self.bands.iter_mut().for_each(|b| b.reset_state());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buffer::AudioBuffer;
+
+    #[test]
+    fn new_eq_has_ten_flat_bands() {
+        let eq = Equalizer::new(44100.0);
+        assert_eq!(EQ_CENTER_FREQS.len(), 10);
+        for i in 0..10 {
+            assert_eq!(eq.band_gain(i), 0.0);
+        }
+        assert_eq!(eq.preamp(), 0.0);
+        assert!(eq.enabled());
+    }
+
+    #[test]
+    fn set_band_gain_clamps_to_plus_minus_12_db() {
+        let mut eq = Equalizer::new(44100.0);
+        eq.set_band_gain(0, 20.0);
+        eq.set_band_gain(1, -20.0);
+        eq.set_band_gain(2, 5.0);
+        assert_eq!(eq.band_gain(0), 12.0);
+        assert_eq!(eq.band_gain(1), -12.0);
+        assert_eq!(eq.band_gain(2), 5.0);
+    }
+
+    #[test]
+    fn set_preamp_clamps_to_plus_minus_12_db() {
+        let mut eq = Equalizer::new(44100.0);
+        eq.set_preamp(30.0);
+        assert_eq!(eq.preamp(), 12.0);
+        eq.set_preamp(-30.0);
+        assert_eq!(eq.preamp(), -12.0);
+    }
+
+    #[test]
+    fn reset_clears_bands_and_preamp() {
+        let mut eq = Equalizer::new(44100.0);
+        eq.set_band_gain(3, 8.0);
+        eq.set_band_gain(7, -5.0);
+        eq.set_preamp(3.0);
+        eq.reset();
+        for i in 0..10 {
+            assert_eq!(eq.band_gain(i), 0.0);
+        }
+        assert_eq!(eq.preamp(), 0.0);
+    }
+
+    #[test]
+    fn disabled_eq_is_passthrough() {
+        let mut eq = Equalizer::new(44100.0);
+        eq.set_enabled(false);
+        eq.set_band_gain(4, 12.0);
+        eq.set_preamp(12.0);
+        let mut buf = AudioBuffer::new(2, 128, 44100);
+        for ch in &mut buf.data {
+            ch.fill(0.25);
+        }
+        eq.process(&mut buf).unwrap();
+        for ch in &buf.data {
+            for &s in ch {
+                assert_eq!(s, 0.25, "disabled EQ must not modify audio");
+            }
+        }
+    }
+
+    #[test]
+    fn preamp_scales_linearly_per_sample() {
+        // Preamp multiplies AFTER the band chain, so for any input the ratio
+        // between two preamp settings is exactly their linear gain ratio —
+        // including the filter transient. This makes the assertion exact.
+        let input: Vec<f32> = (0..128).map(|i| 0.1 * (i as f32).sin() + 0.2).collect();
+
+        let mut eq_flat = Equalizer::new(44100.0);
+        eq_flat.set_preamp(0.0);
+        let mut buf_a = AudioBuffer::new(1, 128, 44100);
+        buf_a.data[0].copy_from_slice(&input);
+        eq_flat.process(&mut buf_a).unwrap();
+
+        let mut eq_minus6 = Equalizer::new(44100.0);
+        eq_minus6.set_preamp(-6.02);
+        let mut buf_b = AudioBuffer::new(1, 128, 44100);
+        buf_b.data[0].copy_from_slice(&input);
+        eq_minus6.process(&mut buf_b).unwrap();
+
+        let ratio = 10.0_f32.powf(-6.02 / 20.0);
+        for i in 0..128 {
+            assert!(
+                (buf_b.data[0][i] - ratio * buf_a.data[0][i]).abs() < 1e-4,
+                "preamp ratio mismatch at sample {i}"
+            );
+        }
+    }
+
+    #[test]
+    fn flat_eq_is_passthrough_after_settling() {
+        // All 10 bands at 0 dB → each is an all-pass (verified in biquad tests).
+        // After the slowest band (31 Hz) settles, output must match input.
+        let mut eq = Equalizer::new(44100.0);
+        let mut buf = AudioBuffer::new(2, 4096, 44100);
+        for (i, ch) in buf.data.iter_mut().enumerate() {
+            for (j, s) in ch.iter_mut().enumerate() {
+                *s = (i as f32 + 1.0) * ((j as f32 * 0.05).sin());
+            }
+        }
+        let original = buf.clone();
+        eq.process(&mut buf).unwrap();
+        for (ci, ch) in buf.data.iter().enumerate() {
+            for j in (2048..4096).step_by(8) {
+                let diff = (ch[j] - original.data[ci][j]).abs();
+                assert!(
+                    diff < 0.02,
+                    "flat EQ deviated at ch{ci} sample {j}: {diff}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn process_reconfigures_channel_count() {
+        let mut eq = Equalizer::new(44100.0);
+        eq.set_channels(2);
+        let mut buf = AudioBuffer::new(3, 64, 44100); // jump to 3ch mid-stream
+        for ch in &mut buf.data {
+            ch.fill(0.1);
+        }
+        eq.process(&mut buf).unwrap();
+        assert_eq!(eq.channels, 3);
     }
 }

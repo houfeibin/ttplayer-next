@@ -146,6 +146,84 @@
 }
 
 .winCloseBtn:hover {
-  background: #E94560;
+  background: #e94560;
   color: var(--text-on-accent, #fff);
+}
+
+/* 鼠标离开窗口时显示的单行歌词（超出宽度时 marquee 滚动） */
+.lyric {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  font-size: 13px;
+  color: #e0d4ff;
+  line-height: 26px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lyric[data-scrolling="true"] {
+  text-overflow: clip;
+}
+
+.lyricText {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+/* 与歌曲标题 marquee 相同机制：padding-right 制造间隙，::after 复制文本，
+   translateX(-50%) 恰好移动一份文本宽度，实现无缝循环。
+   时长由 JS 按 ~50px/s 设置 --mini-lyric-duration。 */
+.lyric[data-scrolling="true"] .lyricText {
+  padding-right: 40px;
+  animation: mini-lyric-marquee var(--mini-lyric-duration, 10s) linear infinite;
+}
+
+.lyric[data-scrolling="true"] .lyricText::after {
+  content: attr(data-text);
+}
+
+@keyframes mini-lyric-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+/* 左侧封面碟：QQ 音乐迷你窗观感，播放时 6s 匀速旋转，暂停时停转 */
+.disc {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 16px;
+  color: #c4b5fd;
+}
+
+.discImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.discSpin {
+  animation: mini-disc-spin 6s linear infinite;
+}
+
+@keyframes mini-disc-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

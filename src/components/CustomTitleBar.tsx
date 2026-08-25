@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { logWarn } from '@/utils/logger';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from '@/stores/toast';
+import { logWarn } from '@/utils/logger';
 import styles from './CustomTitleBar.module.css';
 
 interface Props {
@@ -24,23 +24,40 @@ export default function CustomTitleBar({ title }: Props) {
 
   // 初始化：读取当前最大化状态并监听变化
   useEffect(() => {
-    win.isMaximized().then(setMaximized).catch(err => logWarn('窗口最大化状态', err));
+    win
+      .isMaximized()
+      .then(setMaximized)
+      .catch((err) => logWarn('窗口最大化状态', err));
     const unlistenP = win.onResized(() => {
-      win.isMaximized().then(setMaximized).catch(err => logWarn('窗口最大化状态', err));
+      win
+        .isMaximized()
+        .then(setMaximized)
+        .catch((err) => logWarn('窗口最大化状态', err));
     });
-    return () => { unlistenP.then((fn) => fn()); };
+    return () => {
+      unlistenP.then((fn) => fn());
+    };
   }, [win]);
 
   const handleMinimize = useCallback(() => {
-    win.minimize().catch(err => { logWarn('窗口最小化', err); toast.error('窗口最小化失败'); });
+    win.minimize().catch((err) => {
+      logWarn('窗口最小化', err);
+      toast.error('窗口最小化失败');
+    });
   }, [win]);
 
   const handleToggleMaximize = useCallback(() => {
-    win.toggleMaximize().catch(err => { logWarn('窗口最大化切换', err); toast.error('窗口最大化切换失败'); });
+    win.toggleMaximize().catch((err) => {
+      logWarn('窗口最大化切换', err);
+      toast.error('窗口最大化切换失败');
+    });
   }, [win]);
 
   const handleClose = useCallback(() => {
-    win.close().catch(err => { logWarn('窗口关闭', err); toast.error('窗口关闭失败'); });
+    win.close().catch((err) => {
+      logWarn('窗口关闭', err);
+      toast.error('窗口关闭失败');
+    });
   }, [win]);
 
   return (
@@ -55,7 +72,15 @@ export default function CustomTitleBar({ title }: Props) {
           title="最小化"
           aria-label="最小化"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          >
             <line x1="2" y1="6" x2="10" y2="6" />
           </svg>
         </button>
@@ -69,12 +94,28 @@ export default function CustomTitleBar({ title }: Props) {
           aria-label={maximized ? '还原' : '最大化'}
         >
           {maximized ? (
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            >
               <rect x="2.5" y="4" width="5.5" height="5.5" rx="0.8" />
               <path d="M4 4 V2.5 H9.5 V8 H8" fill="none" />
             </svg>
           ) : (
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            >
               <rect x="2.5" y="2.5" width="7" height="7" rx="0.8" />
             </svg>
           )}
@@ -88,7 +129,15 @@ export default function CustomTitleBar({ title }: Props) {
           title="关闭"
           aria-label="关闭"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          >
             <line x1="3" y1="3" x2="9" y2="9" />
             <line x1="9" y1="3" x2="3" y2="9" />
           </svg>

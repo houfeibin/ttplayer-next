@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { playFile, togglePlayPause, stop, seek, setVolume } from '@/utils/ipc';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { playFile, seek, setVolume, stop, togglePlayPause } from '@/utils/ipc';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),

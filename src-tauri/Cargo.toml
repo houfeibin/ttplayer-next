@@ -28,3 +28,6 @@ tracing-subscriber.workspace = true
 anyhow.workspace = true
 rand = "0.8"
 dirs.workspace = true
+keyring.workspace = true
+base64.workspace = true
+ttf-parser.workspace = true

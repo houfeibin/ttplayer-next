@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { useCallback, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/player';
 import { usePlaylistStore } from '@/stores/playlist';
-import {
-  togglePlayPause, stop, playNext, playPrev, setVolume,
-  removeTrack,
-} from '@/utils/ipc';
+import { playNext, playPrev, removeTrack, setVolume, stop, togglePlayPause } from '@/utils/ipc';
 import { logWarn } from '@/utils/logger';
 
 /**
@@ -34,9 +31,15 @@ export function useHotkeys() {
     await togglePlayPause();
   }, [state]);
 
-  const handleStop = useCallback(async () => { await stop(); }, []);
-  const handleNext = useCallback(async () => { await playNext(); }, []);
-  const handlePrev = useCallback(async () => { await playPrev(); }, []);
+  const handleStop = useCallback(async () => {
+    await stop();
+  }, []);
+  const handleNext = useCallback(async () => {
+    await playNext();
+  }, []);
+  const handlePrev = useCallback(async () => {
+    await playPrev();
+  }, []);
 
   const handleRemoveCurrent = useCallback(async () => {
     const idx = currentIndexRef.current;
@@ -52,10 +55,18 @@ export function useHotkeys() {
   useEffect(() => {
     const handleAction = (action: string) => {
       switch (action) {
-        case 'play_pause': handlePlayPause(); break;
-        case 'next': handleNext(); break;
-        case 'prev': handlePrev(); break;
-        case 'stop': handleStop(); break;
+        case 'play_pause':
+          handlePlayPause();
+          break;
+        case 'next':
+          handleNext();
+          break;
+        case 'prev':
+          handlePrev();
+          break;
+        case 'stop':
+          handleStop();
+          break;
         case 'volume_up':
           storeSetVolume(Math.min(100, volume + 5));
           setVolume(Math.min(100, volume + 5));
@@ -68,7 +79,10 @@ export function useHotkeys() {
     };
     const u1 = listen<string>('tray-action', (e) => handleAction(e.payload));
     const u2 = listen<string>('global-hotkey', (e) => handleAction(e.payload));
-    return () => { u1.then((fn) => fn()); u2.then((fn) => fn()); };
+    return () => {
+      u1.then((fn) => fn());
+      u2.then((fn) => fn());
+    };
   }, [handlePlayPause, handleNext, handlePrev, handleStop, volume, storeSetVolume]);
 
   // In-app keyboard shortcuts (Space / ← / → / Delete).
@@ -77,9 +91,12 @@ export function useHotkeys() {
       const target = e.target as HTMLElement | null;
       if (!target) return;
       // Don't intercept when typing in inputs or editable regions.
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' ||
-          target.isContentEditable ||
-          target.getAttribute('role') === 'combobox') {
+      if (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable ||
+        target.getAttribute('role') === 'combobox'
+      ) {
         return;
       }
       // Don't intercept while a modal dialog is open (it has its own key

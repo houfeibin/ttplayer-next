@@ -245,8 +245,8 @@ impl AppState {
 
         let lyrics_providers = {
             let mut reg = LyricsProviderRegistry::with_defaults();
-            if let Some(tok) = crate::commands::lyrics::load_token() {
-                reg.set_token(tok);
+            for (provider, cookie) in crate::commands::lyrics::load_cookies() {
+                reg.set_cookie(&provider, cookie);
             }
             Arc::new(RwLock::new(reg))
         };

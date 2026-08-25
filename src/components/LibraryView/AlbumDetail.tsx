@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { useLibraryStore } from '@/stores/library';
 import { useLazyCover } from '@/hooks/useLazyCover';
+import { Icon } from '@/components/icon';
+import { useLibraryStore } from '@/stores/library';
 import { addFiles, playFile } from '@/utils/ipc';
 import styles from './AlbumDetail.module.css';
 
@@ -19,7 +20,6 @@ function formatDuration(ms?: number): string {
 export default function AlbumDetail({ albumId }: Props) {
   const album = useLibraryStore((s) => s.library?.albums.find((a) => a.id === albumId));
   const tracks = useLibraryStore((s) => s.library?.tracks ?? []);
-  const clearSelection = useLibraryStore((s) => s.clearSelection);
   const [coverRef, coverUrl] = useLazyCover(album?.coverPath);
 
   // Album tracks are already sorted by track number in the backend, but
@@ -60,22 +60,37 @@ export default function AlbumDetail({ albumId }: Props) {
           {coverUrl ? (
             <img src={coverUrl} alt="" />
           ) : (
-            <span className={styles.placeholder} aria-hidden="true">🎵</span>
+            <span className={styles.placeholder} aria-hidden="true">
+              <Icon name="music" size={26} />
+            </span>
           )}
         </div>
         <div className={styles.info}>
           <span className={styles.label}>专辑</span>
-          <span id="album-detail-title" className={styles.title} title={album.title}>{album.title}</span>
-          <span className={styles.artist} title={album.albumArtist}>{album.albumArtist}</span>
+          <span id="album-detail-title" className={styles.title} title={album.title}>
+            {album.title}
+          </span>
+          <span className={styles.artist} title={album.albumArtist}>
+            {album.albumArtist}
+          </span>
           <div className={styles.meta}>
             {album.year && <span>{album.year} · </span>}
             <span>{album.trackCount} 首</span>
           </div>
           <div className={styles.actions}>
-            <button type="button" className={styles.btn} onClick={handlePlay} disabled={album.paths.length === 0}>
-              ▶ 播放
+            <button
+              type="button"
+              className={styles.btn}
+              onClick={handlePlay}
+              disabled={album.paths.length === 0}
+            >
+              <Icon name="play" size={14} /> 播放
             </button>
-            <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={handleAddToPlaylist}>
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.secondary}`}
+              onClick={handleAddToPlaylist}
+            >
               加入播放列表
             </button>
           </div>
@@ -89,10 +104,11 @@ export default function AlbumDetail({ albumId }: Props) {
             type="button"
             className={styles.track}
             onClick={() => handleTrackPlay(t.path)}
-            role="listitem"
           >
             <span className={styles.trackNum}>{t.track ?? idx + 1}</span>
-            <span className={styles.trackTitle} title={t.title || t.path}>{t.title || t.path.split(/[/\\]/).pop()}</span>
+            <span className={styles.trackTitle} title={t.title || t.path}>
+              {t.title || t.path.split(/[/\\]/).pop()}
+            </span>
             <span className={styles.trackDuration}>{formatDuration(t.durationMs)}</span>
           </button>
         ))}

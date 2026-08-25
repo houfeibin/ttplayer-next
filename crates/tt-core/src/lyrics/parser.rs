@@ -287,9 +287,10 @@ pub fn read_lrc_file(path: &Path) -> Option<LrcFile> {
 /// Serialize a parsed `LrcFile` back to the standard LRC text format.
 ///
 /// Outputs metadata tags (`[ti:]`, `[ar:]`, `[al:]`, `[offset:]`) followed
-/// by timed lines. Enhanced word timings are discarded — only the plain
-/// display text is written, which is sufficient for round-tripping lyrics
-/// from online sources to local cache files.
+/// by timed lines. When a line carries enhanced word timings (`words`),
+/// they are serialized as `<mm:ss.xx>word` tags so that verbatim lyrics
+/// saved to disk can be fully restored on reload. Lines without `words`
+/// are written as plain `[mm:ss.xx]text`.
 pub fn lrcfile_to_string(lrc: &LrcFile) -> String {
     let mut out = String::new();
 
@@ -311,7 +312,20 @@ pub fn lrcfile_to_string(lrc: &LrcFile) -> String {
         let min = ms / 60_000;
         let sec = (ms % 60_000) / 1_000;
         let cs = (ms % 1_000) / 10;
-        out.push_str(&format!("[{:02}:{:02}.{:02}]{}\n", min, sec, cs, line.text));
+        out.push_str(&format!("[{:02}:{:02}.{:02}]", min, sec, cs));
+
+        if let Some(ref words) = line.words {
+            for word in words {
+                let wms = word.time_ms;
+                let wmin = wms / 60_000;
+                let wsec = (wms % 60_000) / 1_000;
+                let wcs = (wms % 1_000) / 10;
+                out.push_str(&format!("<{:02}:{:02}.{:02}>{}", wmin, wsec, wcs, word.text));
+            }
+        } else {
+            out.push_str(&line.text);
+        }
+        out.push('\n');
     }
 
     out
@@ -513,6 +527,52 @@ mod tests {
         let lrc = parse_lrc("[00:01.00]Hello\n[00:02.00]World\n");
         let out = lrcfile_to_string(&lrc);
         assert!(out.starts_with("[00:01.00]Hello"));
+    }
+
+    #[test]
+    fn lrcfile_to_string_preserves_word_timings() {
+        let lrc = LrcFile {
+            metadata: LrcMetadata::default(),
+            lines: vec![LrcLine {
+                time_ms: 10_000,
+                text: "你好世界".to_string(),
+                words: Some(vec![
+                    WordTiming { time_ms: 10_000, text: "你".to_string() },
+                    WordTiming { time_ms: 10_800, text: "好".to_string() },
+                    WordTiming { time_ms: 11_200, text: "世".to_string() },
+                    WordTiming { time_ms: 11_800, text: "界".to_string() },
+                ]),
+            }],
+        };
+        let serialized = lrcfile_to_string(&lrc);
+        assert!(serialized.contains("<00:10.00>你"), "missing word tag in: {}", serialized);
+
+        let reparsed = parse_lrc(&serialized);
+        assert_eq!(reparsed.lines.len(), 1);
+        let words = reparsed.lines[0].words.as_ref().expect("words should survive round-trip");
+        assert_eq!(words.len(), 4);
+        assert_eq!(words[0].text, "你");
+        assert_eq!(words[0].time_ms, 10_000);
+        assert_eq!(words[1].text, "好");
+        assert_eq!(words[1].time_ms, 10_800);
+        assert_eq!(words[2].text, "世");
+        assert_eq!(words[2].time_ms, 11_200);
+        assert_eq!(words[3].text, "界");
+        assert_eq!(words[3].time_ms, 11_800);
+    }
+
+    #[test]
+    fn lrcfile_to_string_plain_lrc_unchanged() {
+        let lrc = LrcFile {
+            metadata: LrcMetadata::default(),
+            lines: vec![LrcLine {
+                time_ms: 5_000,
+                text: "Plain text".to_string(),
+                words: None,
+            }],
+        };
+        let out = lrcfile_to_string(&lrc);
+        assert_eq!(out, "[00:05.00]Plain text\n");
     }
 
     #[test]

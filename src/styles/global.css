@@ -1,12 +1,14 @@
 /* Reset & base styles */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
 :root {
-  font-family: var(--font-body, 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif);
+  font-family: var(--font-body, "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif);
   font-size: 13px;
   line-height: 1.4;
   color: var(--text-primary, #cfd8dc);
@@ -16,7 +18,22 @@
   user-select: none;
 }
 
-html, body, #root {
+/* 全局字体兜底：覆盖未显式声明 font-family 或走浏览器默认字的元素，
+   使自定义字体（--font-body）能接管 inline 样式之外的界面正文。
+   等宽字体（--font-mono / monospace）不被包含，保持克制接管。 */
+:root,
+body,
+button,
+input,
+textarea,
+select,
+option {
+  font-family: var(--font-body, "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif);
+}
+
+html,
+body,
+#root {
   width: 100%;
   height: 100%;
   overflow: hidden;

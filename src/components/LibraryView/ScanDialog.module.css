@@ -10,8 +10,12 @@
 }
 
 @keyframes fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .dialog {
@@ -52,7 +56,7 @@
   border-radius: 6px;
   padding: 6px 10px;
   color: var(--text-primary);
-  font-family: var(--font-mono, 'Consolas', monospace);
+  font-family: var(--font-mono, "Consolas", monospace);
   font-size: 11px;
   outline: none;
 }
@@ -132,7 +136,9 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .error {

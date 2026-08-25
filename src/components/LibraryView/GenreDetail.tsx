@@ -14,9 +14,18 @@ export default function GenreDetail({ genreName }: Props) {
   const allArtists = useLibraryStore((s) => s.library?.artists ?? []);
 
   if (!genre) {
-    return <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13 }}>
-      流派未找到
-    </div>;
+    return (
+      <div
+        style={{
+          padding: '40px 20px',
+          textAlign: 'center',
+          color: 'var(--text-secondary)',
+          fontSize: 13,
+        }}
+      >
+        流派未找到
+      </div>
+    );
   }
 
   const albums = genre.albumIds
@@ -29,8 +38,12 @@ export default function GenreDetail({ genreName }: Props) {
     <div className={styles.detail} role="region" aria-labelledby="genre-detail-title">
       <div className={styles.header}>
         <span className={styles.label}>流派</span>
-        <div id="genre-detail-title" className={styles.name}>{genre.name}</div>
-        <div className={styles.stats}>{genre.albumCount} 张专辑 · {genre.artistCount} 位艺术家</div>
+        <div id="genre-detail-title" className={styles.name}>
+          {genre.name}
+        </div>
+        <div className={styles.stats}>
+          {genre.albumCount} 张专辑 · {genre.artistCount} 位艺术家
+        </div>
       </div>
 
       <div>

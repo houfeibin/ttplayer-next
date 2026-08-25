@@ -25,17 +25,19 @@ export default class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.error) {
       return (
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height: '100vh',
-          gap: 12,
-          fontFamily: 'system-ui, sans-serif',
-          color: '#1a1a1a',
-          background: '#f2f2f2',
-        }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '100vh',
+            gap: 12,
+            fontFamily: 'var(--font-body)',
+            color: '#1a1a1a',
+            background: '#f2f2f2',
+          }}
+        >
           <h2 style={{ margin: 0, fontSize: 20 }}>播放器渲染异常</h2>
           <code style={{ color: '#dc2626', fontSize: 13, maxWidth: 600, wordBreak: 'break-word' }}>
             {this.state.error.message}

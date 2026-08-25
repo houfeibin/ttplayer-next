@@ -85,7 +85,9 @@ export default function ScanDialog({ onClose }: Props) {
         aria-modal="true"
         aria-labelledby="scan-dialog-title"
       >
-        <div id="scan-dialog-title" className={styles.title}>扫描媒体库</div>
+        <div id="scan-dialog-title" className={styles.title}>
+          扫描媒体库
+        </div>
         <div className={styles.description}>
           选择包含音频文件的文件夹，系统将递归扫描其中的所有音频文件并构建媒体库。
           扫描完成后可在专辑、艺术家、流派三个视图中浏览。
@@ -119,7 +121,9 @@ export default function ScanDialog({ onClose }: Props) {
         )}
 
         {displayError && (
-          <div className={styles.error} role="alert">{displayError}</div>
+          <div className={styles.error} role="alert">
+            {displayError}
+          </div>
         )}
 
         <div className={styles.actions}>

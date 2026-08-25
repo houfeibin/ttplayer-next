@@ -9,6 +9,58 @@
   margin-bottom: 12px;
 }
 
+/* 主题模式切换栏 */
+.themeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.themeLabel {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.themeOptions {
+  display: flex;
+  gap: 4px;
+}
+
+.themeOption {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.themeOption:hover {
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+}
+
+.themeOptionActive {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent, #fff);
+}
+
+.themeOptionActive:hover {
+  color: var(--text-on-accent, #fff);
+  background: var(--accent);
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -119,14 +171,16 @@
   height: 18px;
   border-radius: 50%;
   background: rgba(233, 69, 96, 0.15);
-  color: #E94560;
+  color: #e94560;
   font-size: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s, background 0.15s;
+  transition:
+    opacity 0.15s,
+    background 0.15s;
   z-index: 2;
 }
 
@@ -135,7 +189,7 @@
 }
 
 .deleteBtn:hover {
-  background: #E94560;
+  background: #e94560;
   color: var(--text-on-accent, #fff);
   opacity: 1;
 }
@@ -161,7 +215,7 @@
 .dirPath {
   flex: 1;
   color: var(--text-primary);
-  font-family: var(--font-mono, 'Consolas', monospace);
+  font-family: var(--font-mono, "Consolas", monospace);
   font-size: 10px;
   overflow: hidden;
   text-overflow: ellipsis;

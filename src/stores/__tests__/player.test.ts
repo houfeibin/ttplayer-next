@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { usePlayerStore } from '@/stores/player';
 
 describe('PlayerStore', () => {
@@ -10,10 +10,20 @@ describe('PlayerStore', () => {
       durationMs: 0,
       volume: 80,
       metadata: {
-        title: '', artist: '', album: '', albumArtist: '',
-        year: null, track: null, genre: '', comment: '',
-        durationMs: null, bitRate: null, sampleRate: null,
-        channels: null, bitDepth: null, coverArt: null,
+        title: '',
+        artist: '',
+        album: '',
+        albumArtist: '',
+        year: null,
+        track: null,
+        genre: '',
+        comment: '',
+        durationMs: null,
+        bitRate: null,
+        sampleRate: null,
+        channels: null,
+        bitDepth: null,
+        coverArt: null,
       },
     });
   });
@@ -44,10 +54,20 @@ describe('PlayerStore', () => {
 
   it('should update metadata', () => {
     const meta = {
-      title: 'Test', artist: 'Artist', album: 'Album', albumArtist: '',
-      year: null, track: null, genre: '', comment: '',
-      durationMs: null, bitRate: null, sampleRate: null,
-      channels: null, bitDepth: null, coverArt: null,
+      title: 'Test',
+      artist: 'Artist',
+      album: 'Album',
+      albumArtist: '',
+      year: null,
+      track: null,
+      genre: '',
+      comment: '',
+      durationMs: null,
+      bitRate: null,
+      sampleRate: null,
+      channels: null,
+      bitDepth: null,
+      coverArt: null,
     };
     usePlayerStore.setState({ metadata: meta });
     expect(usePlayerStore.getState().metadata.title).toBe('Test');

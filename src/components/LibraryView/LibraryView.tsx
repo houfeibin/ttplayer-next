@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
+import { Icon } from '@/components/icon';
 import { useLibraryStore } from '@/stores/library';
-import LibraryToolbar from './LibraryToolbar';
-import AlbumGrid from './AlbumGrid';
-import ArtistGrid from './ArtistGrid';
-import GenreList from './GenreList';
 import AlbumDetail from './AlbumDetail';
+import AlbumGrid from './AlbumGrid';
 import ArtistDetail from './ArtistDetail';
-import GenreDetail from './GenreDetail';
-import ScanDialog from './ScanDialog';
+import ArtistGrid from './ArtistGrid';
 import ClearLibraryDialog from './ClearLibraryDialog';
+import GenreDetail from './GenreDetail';
+import GenreList from './GenreList';
+import LibraryToolbar from './LibraryToolbar';
 import styles from './LibraryView.module.css';
+import ScanDialog from './ScanDialog';
 
 interface Props {
   onBack: () => void;
@@ -102,7 +103,14 @@ export default function LibraryView({ onBack }: Props) {
               ) : loading ? (
                 <LoadingState />
               ) : (
-                <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13 }}>
+                <div
+                  style={{
+                    padding: '40px 20px',
+                    textAlign: 'center',
+                    color: 'var(--text-secondary)',
+                    fontSize: 13,
+                  }}
+                >
                   ← 请从左侧选择一个流派
                 </div>
               )}
@@ -171,10 +179,15 @@ export default function LibraryView({ onBack }: Props) {
 function Header({ onBack }: { onBack: () => void }) {
   return (
     <header className={styles.header}>
-      <span className={styles.headerTitle}>📚 媒体库</span>
+      <span className={styles.headerTitle}>
+        <span style={{ marginRight: 6 }}>
+          <Icon name="library" size={16} />
+        </span>
+        媒体库
+      </span>
       <div className={styles.headerActions}>
         <button type="button" className={styles.closeBtn} onClick={onBack} aria-label="关闭媒体库">
-          ✕
+          <Icon name="close" size={13} />
         </button>
       </div>
     </header>
@@ -184,13 +197,18 @@ function Header({ onBack }: { onBack: () => void }) {
 function EmptyState({ onScan }: { onScan: () => void }) {
   return (
     <div className={styles.emptyState}>
-      <div className={styles.emptyIcon} aria-hidden="true">🎵</div>
+      <div className={styles.emptyIcon} aria-hidden="true">
+        <Icon name="music" size={40} />
+      </div>
       <div className={styles.emptyTitle}>媒体库为空</div>
       <div className={styles.emptyDesc}>
         扫描一个包含音频文件的文件夹，系统将自动按专辑、艺术家、流派分类整理您的音乐收藏。
       </div>
       <button type="button" className={styles.scanPrompt} onClick={onScan}>
-        📂 立即扫描
+        <span style={{ marginRight: 6 }}>
+          <Icon name="folder" size={14} />
+        </span>
+        立即扫描
       </button>
     </div>
   );

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { eqGetBands, eqSetBand, eqSetPreamp, eqReset, surroundGetWidth, surroundSetWidth } from '@/utils/ipc';
+import { Icon } from '@/components/icon';
+import {
+  eqGetBands,
+  eqReset,
+  eqSetBand,
+  eqSetPreamp,
+  surroundGetWidth,
+  surroundSetWidth,
+} from '@/utils/ipc';
 import styles from './Equalizer.module.css';
 
 /// ISO 10-band center frequencies (Hz)
@@ -7,16 +15,16 @@ const FREQ_LABELS = ['31', '62', '125', '250', '500', '1K', '2K', '4K', '8K', '1
 
 /// Presets: name → [10 band gains in dB, preamp dB]
 const PRESETS: Record<string, { bands: number[]; preamp: number }> = {
-  Flat:     { bands: [ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0], preamp: 0 },
-  Rock:     { bands: [ 5,  4, -2, -3, -1,  2,  5,  6,  5,  4], preamp: -2 },
-  Pop:      { bands: [-1,  2,  3,  1, -2, -1,  1,  2,  3,  2], preamp: -1 },
-  Classical:{ bands: [ 3,  2,  1,  0, -1, -1,  0,  1,  2,  3], preamp:  0 },
-  Jazz:     { bands: [ 4,  2,  0,  1, -1, -1,  0,  2,  3,  3], preamp: -1 },
-  HipHop:   { bands: [ 5,  4,  0,  2, -2, -1,  1,  0,  2,  3], preamp: -2 },
-  Vocal:    { bands: [-3, -2,  0,  2,  5,  4,  2,  1,  0, -1], preamp:  0 },
-  Bass:     { bands: [ 6,  5,  3,  1,  0, -1, -2, -2, -2, -2], preamp: -3 },
-  Treble:   { bands: [-3, -2, -1,  0,  1,  2,  4,  5,  6,  6], preamp: -1 },
-  Custom:   { bands: [ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0], preamp: 0 },
+  Flat: { bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0 },
+  Rock: { bands: [5, 4, -2, -3, -1, 2, 5, 6, 5, 4], preamp: -2 },
+  Pop: { bands: [-1, 2, 3, 1, -2, -1, 1, 2, 3, 2], preamp: -1 },
+  Classical: { bands: [3, 2, 1, 0, -1, -1, 0, 1, 2, 3], preamp: 0 },
+  Jazz: { bands: [4, 2, 0, 1, -1, -1, 0, 2, 3, 3], preamp: -1 },
+  HipHop: { bands: [5, 4, 0, 2, -2, -1, 1, 0, 2, 3], preamp: -2 },
+  Vocal: { bands: [-3, -2, 0, 2, 5, 4, 2, 1, 0, -1], preamp: 0 },
+  Bass: { bands: [6, 5, 3, 1, 0, -1, -2, -2, -2, -2], preamp: -3 },
+  Treble: { bands: [-3, -2, -1, 0, 1, 2, 4, 5, 6, 6], preamp: -1 },
+  Custom: { bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0 },
 };
 
 export default function Equalizer() {
@@ -33,7 +41,9 @@ export default function Equalizer() {
         if (b?.length === 10) setBands(b);
         const sw = await surroundGetWidth();
         setSurroundState(sw);
-      } catch (e) { console.warn('[TTPlayer] EQ init:', e); }
+      } catch (e) {
+        console.warn('[TTPlayer] EQ init:', e);
+      }
     })();
   }, []);
 
@@ -50,13 +60,16 @@ export default function Equalizer() {
     }
   }, []);
 
-  const handleBandChange = useCallback(async (index: number, db: number) => {
-    const next = [...bands];
-    next[index] = db;
-    setBands(next);
-    setActivePreset('Custom');
-    await eqSetBand(index, db);
-  }, [bands]);
+  const handleBandChange = useCallback(
+    async (index: number, db: number) => {
+      const next = [...bands];
+      next[index] = db;
+      setBands(next);
+      setActivePreset('Custom');
+      await eqSetBand(index, db);
+    },
+    [bands],
+  );
 
   const handlePreampChange = useCallback(async (db: number) => {
     setPreampState(db);
@@ -79,8 +92,15 @@ export default function Equalizer() {
   return (
     <div className={styles.eq}>
       <div className={styles.header}>
-        <span className={styles.title}>🎛 均衡器</span>
-        <button className={styles.resetBtn} onClick={handleReset} title="归零">⟲</button>
+        <span className={styles.title}>
+          <span style={{ marginRight: 6 }}>
+            <Icon name="equalizer" size={16} />
+          </span>
+          均衡器
+        </span>
+        <button className={styles.resetBtn} onClick={handleReset} title="归零" type="button">
+          <Icon name="refresh" size={14} />
+        </button>
       </div>
 
       {/* Sliders row */}
@@ -90,7 +110,7 @@ export default function Equalizer() {
           <input
             type="range"
             className={styles.slider}
-            {...{ orient: 'vertical' } as any}
+            {...({ orient: 'vertical' } as any)}
             min={-12}
             max={12}
             step={0.5}
@@ -98,7 +118,10 @@ export default function Equalizer() {
             onChange={(e) => handlePreampChange(parseFloat(e.target.value))}
           />
           <span className={styles.freqLabel}>PRE</span>
-          <span className={styles.dbLabel}>{preamp > 0 ? '+' : ''}{preamp.toFixed(1)}</span>
+          <span className={styles.dbLabel}>
+            {preamp > 0 ? '+' : ''}
+            {preamp.toFixed(1)}
+          </span>
         </div>
 
         {FREQ_LABELS.map((label, i) => (
@@ -106,7 +129,7 @@ export default function Equalizer() {
             <input
               type="range"
               className={styles.slider}
-              {...{ orient: 'vertical' } as any}
+              {...({ orient: 'vertical' } as any)}
               min={-12}
               max={12}
               step={0.5}
@@ -114,27 +137,37 @@ export default function Equalizer() {
               onChange={(e) => handleBandChange(i, parseFloat(e.target.value))}
             />
             <span className={styles.freqLabel}>{label}</span>
-            <span className={styles.dbLabel}>{bands[i] > 0 ? '+' : ''}{bands[i].toFixed(1)}</span>
+            <span className={styles.dbLabel}>
+              {bands[i] > 0 ? '+' : ''}
+              {bands[i].toFixed(1)}
+            </span>
           </div>
         ))}
       </div>
 
       {/* Preset buttons */}
       <div className={styles.presets}>
-        {Object.keys(PRESETS).filter(k => k !== 'Custom').map(name => (
-          <button
-            key={name}
-            className={`${styles.presetBtn} ${activePreset === name ? styles.presetActive : ''}`}
-            onClick={() => applyPreset(name)}
-          >
-            {name}
-          </button>
-        ))}
+        {Object.keys(PRESETS)
+          .filter((k) => k !== 'Custom')
+          .map((name) => (
+            <button
+              key={name}
+              className={`${styles.presetBtn} ${activePreset === name ? styles.presetActive : ''}`}
+              onClick={() => applyPreset(name)}
+            >
+              {name}
+            </button>
+          ))}
       </div>
 
       {/* Surround slider */}
       <div className={styles.surroundRow}>
-        <span className={styles.surroundLabel}>🔊 环绕声</span>
+        <span className={styles.surroundLabel}>
+          <span style={{ marginRight: 6 }}>
+            <Icon name="volume" size={15} />
+          </span>
+          环绕声
+        </span>
         <input
           type="range"
           className={styles.surroundSlider}

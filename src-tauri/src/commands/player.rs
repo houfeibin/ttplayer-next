@@ -60,7 +60,7 @@ pub async fn player_get_state(
 ) -> Result<serde_json::Value, String> {
     let player = state.player.lock();
     let mut state_json = serde_json::json!({
-        "state": format!("{:?}", player.state()),
+        "state": player.state().code(),
         "positionMs": player.position_ms(),
         "durationMs": player.duration_ms(),
         "sampleRate": player.sample_rate(),

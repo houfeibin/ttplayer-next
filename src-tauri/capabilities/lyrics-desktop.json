@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "lyrics-desktop",
+  "description": "Desktop lyrics overlay window: always-on-top transparent lyrics, click-through and geometry persistence.",
+  "windows": ["lyrics-desktop"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-set-ignore-cursor-events"
+  ]
+}

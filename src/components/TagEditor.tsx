@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useState } from 'react';
+import { Icon } from '@/components/icon';
 import styles from './TagEditor.module.css';
 
 interface TagData {
@@ -20,8 +21,12 @@ interface Props {
 
 export default function TagEditor({ filePath, onClose }: Props) {
   const [tags, setTags] = useState<TagData>({
-    title: '', artist: '', album: '', albumArtist: '',
-    genre: '', comment: '',
+    title: '',
+    artist: '',
+    album: '',
+    albumArtist: '',
+    genre: '',
+    comment: '',
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -83,8 +88,15 @@ export default function TagEditor({ filePath, onClose }: Props) {
     <div className={styles.overlay} onClick={onClose}>
       <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
-          <span className={styles.title}>🏷️ 标签编辑器</span>
-          <button className={styles.closeBtn} onClick={onClose}>✕</button>
+          <span className={styles.title}>
+            <span style={{ marginRight: 6 }}>
+              <Icon name="tag" size={15} />
+            </span>
+            标签编辑器
+          </span>
+          <button className={styles.closeBtn} onClick={onClose}>
+            <Icon name="close" size={13} />
+          </button>
         </div>
 
         <div className={styles.fileName}>{fileName}</div>
@@ -138,7 +150,9 @@ export default function TagEditor({ filePath, onClose }: Props) {
                     className={styles.input}
                     type="number"
                     value={tags.year ?? ''}
-                    onChange={(e) => handleChange('year', e.target.value ? parseInt(e.target.value) : 0)}
+                    onChange={(e) =>
+                      handleChange('year', e.target.value ? parseInt(e.target.value) : 0)
+                    }
                     placeholder="年份"
                   />
                 </div>
@@ -148,7 +162,9 @@ export default function TagEditor({ filePath, onClose }: Props) {
                     className={styles.input}
                     type="number"
                     value={tags.track ?? ''}
-                    onChange={(e) => handleChange('track', e.target.value ? parseInt(e.target.value) : 0)}
+                    onChange={(e) =>
+                      handleChange('track', e.target.value ? parseInt(e.target.value) : 0)
+                    }
                     placeholder="音轨号"
                   />
                 </div>
@@ -178,13 +194,20 @@ export default function TagEditor({ filePath, onClose }: Props) {
 
         <div className={styles.footer}>
           {saved && <span className={styles.saved}>✅ 已保存</span>}
-          <button className={styles.cancelBtn} onClick={onClose}>取消</button>
-          <button
-            className={styles.saveBtn}
-            onClick={handleSave}
-            disabled={saving || loading}
-          >
-            {saving ? '保存中...' : '💾 保存'}
+          <button className={styles.cancelBtn} onClick={onClose}>
+            取消
+          </button>
+          <button className={styles.saveBtn} onClick={handleSave} disabled={saving || loading}>
+            {saving ? (
+              '保存中...'
+            ) : (
+              <>
+                <span style={{ marginRight: 5 }} aria-hidden="true">
+                  <Icon name="save" size={13} />
+                </span>
+                保存
+              </>
+            )}
           </button>
         </div>
       </div>

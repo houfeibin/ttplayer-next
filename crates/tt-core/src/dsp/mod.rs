@@ -135,3 +135,105 @@ impl DspChain {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buffer::AudioBuffer;
+
+    fn filled_buffer(channels: u16, frames: usize, value: f32) -> AudioBuffer {
+        let mut buf = AudioBuffer::new(channels, frames, 44100);
+        for ch in buf.data.iter_mut() {
+            ch.fill(value);
+        }
+        buf
+    }
+
+    #[test]
+    fn volume_processor_scales_and_clamps() {
+        let mut v = VolumeProcessor::new();
+        assert_eq!(v.volume(), 1.0);
+
+        v.set_volume(0.5);
+        let mut buf = filled_buffer(2, 16, 0.8);
+        v.process(&mut buf).unwrap();
+        for ch in &buf.data {
+            for &s in ch {
+                assert!((s - 0.4).abs() < 1e-6);
+            }
+        }
+
+        v.set_volume(5.0);
+        assert_eq!(v.volume(), 2.0, "volume clamps to [0, 2]");
+        v.set_volume(-1.0);
+        assert_eq!(v.volume(), 0.0);
+    }
+
+    #[test]
+    fn volume_one_is_passthrough() {
+        let mut v = VolumeProcessor::new();
+        let mut buf = filled_buffer(1, 8, 0.9);
+        v.process(&mut buf).unwrap();
+        for &s in &buf.data[0] {
+            assert_eq!(s, 0.9);
+        }
+    }
+
+    #[test]
+    fn volume_reset_restores_unity() {
+        let mut v = VolumeProcessor::new();
+        v.set_volume(0.25);
+        v.reset();
+        assert_eq!(v.volume(), 1.0);
+    }
+
+    #[test]
+    fn dsp_chain_has_all_processors() {
+        let mut chain = DspChain::new(44100);
+        assert!(chain.equalizer().is_some());
+        assert!(chain.volume_processor().is_some());
+        assert!(chain.replay_gain().is_some());
+        assert!(chain.surround_processor().is_some());
+        assert!(chain.fade_processor().is_some());
+    }
+
+    #[test]
+    fn dsp_chain_process_runs_without_error() {
+        let mut chain = DspChain::new(44100);
+        let mut buf = filled_buffer(2, 512, 0.1);
+        chain.process(&mut buf).unwrap();
+    }
+
+    #[test]
+    fn dsp_chain_volume_halves_output() {
+        // Two identical chains differing only in volume: output must scale by
+        // exactly 0.5 at every sample (EQ transient cancels out).
+        let mut chain_a = DspChain::new(44100);
+        chain_a.volume_processor().unwrap().set_volume(1.0);
+        let mut buf_a = filled_buffer(2, 2048, 0.4);
+        chain_a.process(&mut buf_a).unwrap();
+
+        let mut chain_b = DspChain::new(44100);
+        chain_b.volume_processor().unwrap().set_volume(0.5);
+        let mut buf_b = filled_buffer(2, 2048, 0.4);
+        chain_b.process(&mut buf_b).unwrap();
+
+        for i in (1024..2048).step_by(16) {
+            for ch in 0..2 {
+                assert!(
+                    (buf_b.data[ch][i] - 0.5 * buf_a.data[ch][i]).abs() < 1e-4,
+                    "volume 0.5 mismatch at ch{ch} sample {i}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn dsp_chain_set_channels_propagates() {
+        let mut chain = DspChain::new(44100);
+        chain.set_channels(2);
+        chain.set_sample_rate(48000);
+        let mut buf = filled_buffer(2, 128, 0.2);
+        chain.process(&mut buf).unwrap();
+    }
+}

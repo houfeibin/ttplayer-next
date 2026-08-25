@@ -29,6 +29,14 @@ dirs.workspace = true
 base64.workspace = true
 encoding_rs.workspace = true
 chardetng.workspace = true
+aes.workspace = true
+cbc.workspace = true
+des.workspace = true
+num-bigint.workspace = true
+num-traits.workspace = true
+hex.workspace = true
+flate2.workspace = true
+rand.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true

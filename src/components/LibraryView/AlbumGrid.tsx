@@ -1,8 +1,8 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLibraryStore } from '@/stores/library';
 import AlbumCard from './AlbumCard';
-import PaginationBar from './PaginationBar';
 import styles from './Grid.module.css';
+import PaginationBar from './PaginationBar';
 
 const PAGE_SIZE = 24;
 
@@ -25,9 +25,7 @@ export default function AlbumGrid() {
     let list = albums;
     if (q) {
       list = list.filter(
-        (a) =>
-          a.title.toLowerCase().includes(q) ||
-          a.albumArtist.toLowerCase().includes(q),
+        (a) => a.title.toLowerCase().includes(q) || a.albumArtist.toLowerCase().includes(q),
       );
     }
     const sorted = [...list];
@@ -40,8 +38,10 @@ export default function AlbumGrid() {
         sorted.sort((a, b) => b.trackCount - a.trackCount);
         break;
       case 'alpha':
-        sorted.sort((a, b) =>
-          a.title.localeCompare(b.title, 'zh-Hans') || a.albumArtist.localeCompare(b.albumArtist, 'zh-Hans'),
+        sorted.sort(
+          (a, b) =>
+            a.title.localeCompare(b.title, 'zh-Hans') ||
+            a.albumArtist.localeCompare(b.albumArtist, 'zh-Hans'),
         );
         break;
     }
@@ -63,7 +63,11 @@ export default function AlbumGrid() {
           <AlbumCard key={album.id} album={album} />
         ))}
       </div>
-      <PaginationBar currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+      <PaginationBar
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={setCurrentPage}
+      />
     </div>
   );
 }

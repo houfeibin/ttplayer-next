@@ -50,7 +50,20 @@ impl Playlist {
     }
 
     pub fn add_files(&mut self, paths: &[PathBuf]) {
+        // 去重：按规范化路径（统一分隔符 + 小写）跳过已存在的文件。
+        // 否则同一文件可被重复加入，导致前端 `key={path}` 冲突（React
+        // "Encountered two children with the same key" 持续告警）以及
+        // 播放列表计数不一致。
+        let norm = |p: &Path| p.to_string_lossy().replace('\\', "/").to_lowercase();
         for path in paths {
+            let key = norm(path);
+            if self
+                .items
+                .iter()
+                .any(|it| it.path.replace('\\', "/").to_lowercase() == key)
+            {
+                continue;
+            }
             self.add_file(path);
         }
     }

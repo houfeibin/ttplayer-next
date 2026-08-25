@@ -1,7 +1,6 @@
 #![allow(clippy::arc_with_non_send_sync)]
 
 pub mod codecs;
-pub mod convert;
 pub mod dsp;
 pub mod buffer;
 pub mod lyrics;

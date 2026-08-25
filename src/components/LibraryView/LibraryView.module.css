@@ -4,7 +4,8 @@
   width: 100%;
   height: 100%;
   background:
-    var(--bg-panel-image, none) var(--bg-panel-position, center) / var(--bg-panel-size, cover) var(--bg-panel-repeat, no-repeat),
+    var(--bg-panel-image, none) var(--bg-panel-position, center) / var(--bg-panel-size, cover)
+    var(--bg-panel-repeat, no-repeat),
     var(--bg-primary);
   color: var(--text-primary);
   position: relative;
@@ -181,5 +182,7 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }

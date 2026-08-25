@@ -8,14 +8,15 @@ import CreatePlaylistDialog from './CreatePlaylistDialog';
 import styles from './PlaylistTabs.module.css';
 
 export default function PlaylistTabs() {
-  const { metas, activeIndex, switchPlaylist, deletePlaylist, renamePlaylist } =
-    usePlaylistStore(useShallow((s) => ({
+  const { metas, activeIndex, switchPlaylist, deletePlaylist, renamePlaylist } = usePlaylistStore(
+    useShallow((s) => ({
       metas: s.metas,
       activeIndex: s.activeIndex,
       switchPlaylist: s.switchPlaylist,
       deletePlaylist: s.deletePlaylist,
       renamePlaylist: s.renamePlaylist,
-    })));
+    })),
+  );
 
   const [dialogState, setDialogState] = useState<
     | { open: false }
@@ -39,14 +40,17 @@ export default function PlaylistTabs() {
     return () => window.removeEventListener('keydown', onKey);
   }, [menuIndex]);
 
-  const handleSwitch = useCallback(async (index: number) => {
-    if (index === activeIndex) return;
-    try {
-      await switchPlaylist(index);
-    } catch (e) {
-      logWarn('switchPlaylist', e);
-    }
-  }, [activeIndex, switchPlaylist]);
+  const handleSwitch = useCallback(
+    async (index: number) => {
+      if (index === activeIndex) return;
+      try {
+        await switchPlaylist(index);
+      } catch (e) {
+        logWarn('switchPlaylist', e);
+      }
+    },
+    [activeIndex, switchPlaylist],
+  );
 
   const handleCreate = useCallback(() => {
     setDialogState({ open: true, mode: 'create' });
@@ -57,42 +61,51 @@ export default function PlaylistTabs() {
     setMenuIndex(null);
   }, []);
 
-  const handleDelete = useCallback(async (index: number) => {
-    setMenuIndex(null);
-    try {
-      await deletePlaylist(index);
-    } catch (e) {
-      logWarn('deletePlaylist', e);
-    }
-  }, [deletePlaylist]);
-
-  const handleDialogSubmit = useCallback(async (name: string) => {
-    try {
-      if (dialogState.open && dialogState.mode === 'create') {
-        await usePlaylistStore.getState().createPlaylist(name);
-      } else if (dialogState.open && dialogState.mode === 'rename') {
-        await renamePlaylist(dialogState.index, name);
-      }
-    } catch (e) {
-      logWarn('playlist dialog submit', e);
-    }
-    setDialogState({ open: false });
-  }, [dialogState, renamePlaylist]);
-
-  const handleMenuToggle = useCallback((index: number) => {
-    // 使用 ⋯ 按钮（key = index + 10000）的 rect 作为锚点，而非整个 tab 按钮。
-    const btn = menuBtnRefs.current.get(index + 10000);
-    if (!btn) return;
-    if (menuIndex === index) {
+  const handleDelete = useCallback(
+    async (index: number) => {
       setMenuIndex(null);
-      return;
-    }
-    const rect = btn.getBoundingClientRect();
-    // 菜单 minWidth=120, 2 项 × 30px + 8px padding ≈ 68px 高。
-    // 使用 computeMenuPosition 处理垂直翻转与水平裁剪，避免被视口边缘遮挡。
-    setMenuPos(computeMenuPosition(rect, 130, 76));
-    setMenuIndex(index);
-  }, [menuIndex]);
+      try {
+        await deletePlaylist(index);
+      } catch (e) {
+        logWarn('deletePlaylist', e);
+      }
+    },
+    [deletePlaylist],
+  );
+
+  const handleDialogSubmit = useCallback(
+    async (name: string) => {
+      try {
+        if (dialogState.open && dialogState.mode === 'create') {
+          await usePlaylistStore.getState().createPlaylist(name);
+        } else if (dialogState.open && dialogState.mode === 'rename') {
+          await renamePlaylist(dialogState.index, name);
+        }
+      } catch (e) {
+        logWarn('playlist dialog submit', e);
+      }
+      setDialogState({ open: false });
+    },
+    [dialogState, renamePlaylist],
+  );
+
+  const handleMenuToggle = useCallback(
+    (index: number) => {
+      // 使用 ⋯ 按钮（key = index + 10000）的 rect 作为锚点，而非整个 tab 按钮。
+      const btn = menuBtnRefs.current.get(index + 10000);
+      if (!btn) return;
+      if (menuIndex === index) {
+        setMenuIndex(null);
+        return;
+      }
+      const rect = btn.getBoundingClientRect();
+      // 菜单 minWidth=120, 2 项 × 30px + 8px padding ≈ 68px 高。
+      // 使用 computeMenuPosition 处理垂直翻转与水平裁剪，避免被视口边缘遮挡。
+      setMenuPos(computeMenuPosition(rect, 130, 76));
+      setMenuIndex(index);
+    },
+    [menuIndex],
+  );
 
   // 菜单打开时监听窗口尺寸变化 / 滚动，重新计算位置以避免遮挡。
   // 重要：菜单虽用 position: fixed，但由于 .section 容器有 backdrop-filter，
@@ -117,21 +130,24 @@ export default function PlaylistTabs() {
   }, [menuIndex]);
 
   // Keyboard nav: ←/→ to move between tabs when focus is inside the tablist.
-  const handleTabKeyDown = useCallback((e: React.KeyboardEvent, index: number) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      const next = (index + 1) % metas.length;
-      const nextBtn = menuBtnRefs.current.get(next);
-      nextBtn?.focus();
-      handleSwitch(next);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const prev = (index - 1 + metas.length) % metas.length;
-      const prevBtn = menuBtnRefs.current.get(prev);
-      prevBtn?.focus();
-      handleSwitch(prev);
-    }
-  }, [metas.length, handleSwitch]);
+  const handleTabKeyDown = useCallback(
+    (e: React.KeyboardEvent, index: number) => {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const next = (index + 1) % metas.length;
+        const nextBtn = menuBtnRefs.current.get(next);
+        nextBtn?.focus();
+        handleSwitch(next);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const prev = (index - 1 + metas.length) % metas.length;
+        const prevBtn = menuBtnRefs.current.get(prev);
+        prevBtn?.focus();
+        handleSwitch(prev);
+      }
+    },
+    [metas.length, handleSwitch],
+  );
 
   return (
     <div className={styles.tabs} role="tablist" aria-label="播放列表">
@@ -141,7 +157,9 @@ export default function PlaylistTabs() {
         return (
           <div key={m.index} className={`${styles.tab} ${isActive ? styles.tabActive : ''}`}>
             <button
-              ref={(el) => { if (el) menuBtnRefs.current.set(m.index, el); }}
+              ref={(el) => {
+                if (el) menuBtnRefs.current.set(m.index, el);
+              }}
               className={styles.tabBtn}
               role="tab"
               aria-selected={isActive}
@@ -155,7 +173,9 @@ export default function PlaylistTabs() {
               <span className={styles.tabCount}>{m.item_count}</span>
             </button>
             <button
-              ref={(el) => { if (el) menuBtnRefs.current.set(m.index + 10000, el); }}
+              ref={(el) => {
+                if (el) menuBtnRefs.current.set(m.index + 10000, el);
+              }}
               className={styles.tabMenuBtn}
               onClick={() => handleMenuToggle(m.index)}
               title="更多操作"
@@ -163,39 +183,47 @@ export default function PlaylistTabs() {
               aria-haspopup="menu"
               aria-expanded={isMenuOpen}
               type="button"
-            >⋯</button>
-            {isMenuOpen && menuPos && createPortal(
-              <>
-                {/* 透明遮罩：捕获外部点击以关闭菜单 */}
-                <div
-                  style={{ position: 'fixed', inset: 0, zIndex: 9998 }}
-                  onClick={() => setMenuIndex(null)}
-                />
-                {/* 菜单本体：通过 createPortal 提升到 document.body，
+            >
+              ⋯
+            </button>
+            {isMenuOpen &&
+              menuPos &&
+              createPortal(
+                <>
+                  {/* 透明遮罩：捕获外部点击以关闭菜单 */}
+                  <div
+                    style={{ position: 'fixed', inset: 0, zIndex: 9998 }}
+                    onClick={() => setMenuIndex(null)}
+                  />
+                  {/* 菜单本体：通过 createPortal 提升到 document.body，
                     避免 .section 容器的 backdrop-filter + overflow:hidden 导致
                     position:fixed 被降级为相对 .section 定位而被裁切。 */}
-                <div
-                  className={styles.tabMenu}
-                  role="menu"
-                  style={{ top: menuPos.top, left: menuPos.left }}
-                >
-                  <button
-                    className={styles.menuItem}
-                    onClick={() => handleRename(m.index, m.name)}
-                    role="menuitem"
-                    type="button"
-                  >重命名</button>
-                  <button
-                    className={styles.menuItem}
-                    onClick={() => handleDelete(m.index)}
-                    disabled={metas.length <= 1}
-                    role="menuitem"
-                    type="button"
-                  >删除</button>
-                </div>
-              </>,
-              document.body,
-            )}
+                  <div
+                    className={styles.tabMenu}
+                    role="menu"
+                    style={{ top: menuPos.top, left: menuPos.left }}
+                  >
+                    <button
+                      className={styles.menuItem}
+                      onClick={() => handleRename(m.index, m.name)}
+                      role="menuitem"
+                      type="button"
+                    >
+                      重命名
+                    </button>
+                    <button
+                      className={styles.menuItem}
+                      onClick={() => handleDelete(m.index)}
+                      disabled={metas.length <= 1}
+                      role="menuitem"
+                      type="button"
+                    >
+                      删除
+                    </button>
+                  </div>
+                </>,
+                document.body,
+              )}
           </div>
         );
       })}
@@ -205,7 +233,9 @@ export default function PlaylistTabs() {
         title="新建播放列表"
         aria-label="新建播放列表"
         type="button"
-      >+</button>
+      >
+        +
+      </button>
 
       {dialogState.open && (
         <CreatePlaylistDialog

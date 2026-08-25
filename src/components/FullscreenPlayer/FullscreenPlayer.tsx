@@ -1,17 +1,18 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Icon } from '@/components/icon';
+import { applySkin } from '@/components/SkinProvider';
 import { usePlayerStore } from '@/stores/player';
 import { useSkinStore } from '@/stores/skin';
-import { applySkin } from '@/components/SkinProvider';
 import Spectrum from '../MainPanel/Spectrum';
-import FullscreenLyrics from './FullscreenLyrics';
 import FullscreenControls from './FullscreenControls';
+import FullscreenLyrics from './FullscreenLyrics';
 import './FullscreenPlayer.css';
 
 const SKIN_COLORS: Record<string, string> = {
-  'default': '#7c3aed',
+  default: '#7c3aed',
   'ttplayer-blue': '#4a8db7',
-  'green': '#22c55e',
-  'rose': '#e11d48',
+  green: '#22c55e',
+  rose: '#e11d48',
 };
 
 interface FullscreenPlayerProps {
@@ -26,7 +27,6 @@ export default function FullscreenPlayer({ onExit }: FullscreenPlayerProps) {
   const [showSkinSwitcher, setShowSkinSwitcher] = useState(false);
 
   const isPlaying = state === 'Playing';
-  const isIdle = state === 'Idle';
 
   // ESC 退出全屏
   useEffect(() => {
@@ -71,10 +71,22 @@ export default function FullscreenPlayer({ onExit }: FullscreenPlayerProps) {
       {/* 顶部浮层 */}
       <div className="fs-top-bar">
         <div className="fs-top-left">
-          <button className="fs-top-btn" onClick={onExit} title="退出全屏" type="button">✕ 退出全屏</button>
+          <button className="fs-top-btn" onClick={onExit} title="退出全屏" type="button">
+            <span style={{ marginRight: 6 }}>
+              <Icon name="close" size={16} />
+            </span>
+            退出全屏
+          </button>
         </div>
         <div className="fs-skin-area">
-          <button className="fs-top-btn" onClick={() => setShowSkinSwitcher((v) => !v)} title="皮肤切换" type="button">🎨</button>
+          <button
+            className="fs-top-btn"
+            onClick={() => setShowSkinSwitcher((v) => !v)}
+            title="皮肤切换"
+            type="button"
+          >
+            <Icon name="skin" size={18} />
+          </button>
           {showSkinSwitcher && (
             <div className="fs-skin-switcher">
               {availableSkins.map((skin) => (
@@ -96,12 +108,16 @@ export default function FullscreenPlayer({ onExit }: FullscreenPlayerProps) {
       <div className="fs-main">
         {/* 左侧：专辑封面 + 歌曲信息 */}
         <div className="fs-album-section">
-          <div className={`fs-album-cover${isPlaying ? ' playing' : ''}`}>
-            {hasCover ? (
-              <img src={metadata.coverArt!} alt="cover" className="fs-album-img" />
-            ) : (
-              <span className="fs-album-placeholder">♪</span>
-            )}
+          {/* P1-2：阴影从旋转层(.fs-album-cover)移到静态包裹层(.fs-album-wrap)，
+              避免 60px 大半径阴影随 rotate 每帧重光栅化。 */}
+          <div className="fs-album-wrap">
+            <div className={`fs-album-cover${isPlaying ? ' playing' : ''}`}>
+              {hasCover ? (
+                <img src={metadata.coverArt!} alt="cover" className="fs-album-img" />
+              ) : (
+                <span className="fs-album-placeholder">♪</span>
+              )}
+            </div>
           </div>
           <div className="fs-song-meta">
             <div className="fs-song-title">{metadata?.title || 'TTPlayer-Next'}</div>

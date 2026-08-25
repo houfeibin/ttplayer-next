@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useToastStore, type ToastItem } from '@/stores/toast';
+import { type ToastItem, useToastStore } from '@/stores/toast';
 import styles from './ToastProvider.module.css';
 
 const TYPE_CLASS: Record<ToastItem['type'], string> = {

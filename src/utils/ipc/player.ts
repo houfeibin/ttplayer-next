@@ -2,7 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type { SongMetadata } from '@/stores/player';
 
 export interface PlayerState {
-  state: string;
+  /** Numeric state code (tt_common PlaybackState::code()). */
+  state: number;
   positionMs: number;
   durationMs: number;
   sampleRate: number;
@@ -29,16 +30,18 @@ export interface PlaybackError {
   timestampMs: number;
 }
 
-/** Event payload shape emitted by backend every ~50ms */
+/** Event payload shape emitted by backend every ~50ms (skipped while idle).
+ *  `state` is the numeric PlaybackState code — map with PLAYER_STATE_CODES. */
 export interface PlayerStateEvent {
-  state: string;
+  state: number;
   positionMs: number;
   durationMs: number;
   volume: number;
   currentFile: string | null;
   metadata: SongMetadata | null;
   crossfadePending: boolean;
-  spectrum: {
+  /** Present only while playing — omitted when idle/paused/stopped. */
+  spectrum?: {
     bands: number[];
     peak: number;
   };

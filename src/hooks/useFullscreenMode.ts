@@ -1,5 +1,5 @@
-import { useState, useCallback } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useCallback, useState } from 'react';
 
 /**
  * 封装 OS 级原生全屏切换。通过 Tauri 的 setFullscreen 实现，

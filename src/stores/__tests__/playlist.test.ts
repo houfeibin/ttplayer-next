@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { usePlaylistStore, pathToName } from '@/stores/playlist';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { pathToName, usePlaylistStore } from '@/stores/playlist';
 
 describe('PlaylistStore', () => {
   beforeEach(() => {

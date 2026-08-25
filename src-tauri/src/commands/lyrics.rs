@@ -1,6 +1,8 @@
+use std::collections::HashMap;
 use tauri::State;
 
 use crate::state::AppState;
+use tt_core::lyrics::{NETEASE_SOURCE, QQMUSIC_SOURCE};
 
 /// Load lyrics from an LRC file path
 #[tauri::command]
@@ -113,8 +115,8 @@ pub async fn lyrics_get_metadata(
 
 /// Search online lyrics provider.
 ///
-/// Requires a valid API token to be configured via `lyrics_set_token`.
-/// Returns an error if no token is set.
+/// Queries registered providers (NetEase, QQ Music) with failover. Cookie
+/// authentication is optional — anonymous access works for public content.
 #[tauri::command]
 pub async fn lyrics_search_online(
     state: State<'_, AppState>,
@@ -136,7 +138,8 @@ pub async fn lyrics_search_online(
 
 /// Fetch lyrics from an online provider and load into engine.
 ///
-/// `source` must match a configured server URL (returned in search results).
+/// `source` must match a provider name returned in search results
+/// (e.g. "netease" or "qqmusic").
 #[tauri::command]
 pub async fn lyrics_load_online(
     state: State<'_, AppState>,
@@ -158,90 +161,77 @@ pub async fn lyrics_load_online(
     }
 }
 
-// ── Token management ──────────────────────────────────────────────────────
+// ── Cookie management ─────────────────────────────────────────────────────
 
-/// Get the file path for persisting the lyrics API token.
-fn token_file_path() -> Option<std::path::PathBuf> {
-    dirs::config_dir().map(|d| d.join("ttplayer-next").join("lyrics_token"))
-}
+/// Valid provider names for cookie management.
+const VALID_PROVIDERS: &[&str] = &[NETEASE_SOURCE, QQMUSIC_SOURCE];
 
-/// Load persisted token from disk, returning None if not found.
-pub fn load_token() -> Option<String> {
-    let path = token_file_path()?;
-    let content = std::fs::read_to_string(&path).ok()?;
-    let trimmed = content.trim().to_string();
-    if trimmed.is_empty() { None } else { Some(trimmed) }
-}
-
-/// Persist token to disk.
-fn save_token(token: &str) {
-    if let Some(path) = token_file_path() {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let _ = std::fs::write(&path, token);
-    }
-}
-
-/// Set the API token for online lyrics search.
+/// Load persisted cookies from the OS credential store.
 ///
-/// The token is validated (non-empty, alphanumeric) and persisted to disk.
-/// Returns the current token after setting.
+/// Delegates to [`crate::cookie_store`], which transparently migrates the
+/// legacy plaintext file (`lyrics_cookies.json`) on first use and falls back
+/// to it when no credential store is available.
+pub fn load_cookies() -> HashMap<String, String> {
+    crate::cookie_store::load()
+}
+
+/// Set the cookie for a specific lyrics provider.
+///
+/// `provider` must be "netease" or "qqmusic". An empty `cookie` string clears
+/// the credential. The cookie map is persisted to disk.
 #[tauri::command]
-pub async fn lyrics_set_token(
+pub async fn lyrics_set_cookie(
     state: State<'_, AppState>,
-    token: String,
-) -> Result<String, String> {
-    let trimmed = token.trim().to_string();
-
-    // Validate: non-empty and alphanumeric
-    if trimmed.is_empty() {
-        return Err("Token 不能为空".into());
+    provider: String,
+    cookie: String,
+) -> Result<(), String> {
+    if !VALID_PROVIDERS.contains(&provider.as_str()) {
+        return Err(format!("未知的歌词服务提供者: {}（支持: netease, qqmusic）", provider));
     }
-    if !trimmed.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        return Err("Token 格式无效，仅允许字母、数字、下划线和连字符".into());
-    }
-
-    save_token(&trimmed);
     let mut registry = state.lyrics_providers.write().await;
-    registry.set_token(trimmed);
-    Ok(registry.get_token().unwrap_or("").to_string())
+    registry.set_cookie(&provider, cookie);
+
+    // Persist the full cookie map to the OS credential store.
+    let mut all_cookies: HashMap<String, String> = HashMap::new();
+    for &p in VALID_PROVIDERS {
+        if let Some(c) = registry.get_cookie(p) {
+            all_cookies.insert(p.to_string(), c.to_string());
+        }
+    }
+    crate::cookie_store::save(&all_cookies);
+    Ok(())
 }
 
-/// Get the current API token (masked: only first 4 and last 4 chars shown).
+/// Get the cookie for a specific provider (empty string if not set).
 #[tauri::command]
-pub async fn lyrics_get_token(
+pub async fn lyrics_get_cookie(
     state: State<'_, AppState>,
+    provider: String,
 ) -> Result<String, String> {
+    if !VALID_PROVIDERS.contains(&provider.as_str()) {
+        return Err(format!("未知的歌词服务提供者: {}", provider));
+    }
     let registry = state.lyrics_providers.read().await;
-    Ok(registry.get_token().unwrap_or("").to_string())
+    Ok(registry.get_cookie(&provider).unwrap_or("").to_string())
 }
 
-/// Check if a token is currently configured.
+/// Check if a cookie is configured for the given provider.
 #[tauri::command]
-pub async fn lyrics_has_token(
+pub async fn lyrics_has_cookie(
     state: State<'_, AppState>,
+    provider: String,
 ) -> Result<bool, String> {
+    if !VALID_PROVIDERS.contains(&provider.as_str()) {
+        return Err(format!("未知的歌词服务提供者: {}", provider));
+    }
     let registry = state.lyrics_providers.read().await;
-    Ok(registry.has_token())
+    Ok(registry.has_cookie(&provider))
 }
 
-// ── Legacy server management (no-ops, kept for backward compat) ───────────
-
-/// Get the list of configured lyrics server URLs (deprecated).
+/// List all supported lyrics provider names.
 #[tauri::command]
-pub async fn lyrics_get_servers() -> Result<Vec<String>, String> {
-    Ok(vec![tt_core::lyrics::OPENAPI_BASE_URL.to_string()])
-}
-
-/// Replace the lyrics server list (deprecated — no-op).
-#[tauri::command]
-pub async fn lyrics_set_servers(
-    urls: Vec<String>,
-) -> Result<Vec<String>, String> {
-    // Token-based API now; server list is fixed.
-    let _ = urls;
-    Ok(vec![tt_core::lyrics::OPENAPI_BASE_URL.to_string()])
+pub async fn lyrics_list_providers() -> Result<Vec<String>, String> {
+    Ok(VALID_PROVIDERS.iter().map(|s| s.to_string()).collect())
 }
 
 /// Save the currently loaded lyrics as `{audio_stem}.lrc` in the same

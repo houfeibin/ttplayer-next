@@ -45,7 +45,7 @@
 
 .tabActive .tabBtn {
   background: rgba(var(--accent-rgb, 124, 108, 240), 0.15);
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
 }
 
 .tabName {
@@ -62,7 +62,7 @@
 }
 
 .tabActive .tabCount {
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
 }
 
 .tabMenuBtn {
@@ -89,7 +89,7 @@
 
 .tabMenuBtn:hover {
   background: rgba(var(--accent-rgb, 124, 108, 240), 0.15);
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
 }
 
 .addTab {
@@ -110,7 +110,7 @@
 
 .addTab:hover {
   background: rgba(var(--accent-rgb, 124, 108, 240), 0.15);
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
 }
 
 .tabMenu {
@@ -142,7 +142,7 @@
 
 .menuItem:hover:not(:disabled) {
   background: rgba(var(--accent-rgb, 124, 108, 240), 0.15);
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
 }
 
 .menuItem:disabled {

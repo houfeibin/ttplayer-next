@@ -1,5 +1,6 @@
-import { useLibraryStore } from '@/stores/library';
+import { Icon } from '@/components/icon';
 import type { AlbumSortMode, ArtistSortMode, LibraryViewMode } from '@/stores/library';
+import { useLibraryStore } from '@/stores/library';
 import styles from './LibraryToolbar.module.css';
 
 interface Props {
@@ -75,7 +76,9 @@ export default function LibraryToolbar({ onScanClick, onClearClick }: Props) {
           aria-label="专辑排序方式"
         >
           {ALBUM_SORTS.map((s) => (
-            <option key={s.mode} value={s.mode}>{s.label}</option>
+            <option key={s.mode} value={s.mode}>
+              {s.label}
+            </option>
           ))}
         </select>
       )}
@@ -88,7 +91,9 @@ export default function LibraryToolbar({ onScanClick, onClearClick }: Props) {
           aria-label="艺术家排序方式"
         >
           {ARTIST_SORTS.map((s) => (
-            <option key={s.mode} value={s.mode}>{s.label}</option>
+            <option key={s.mode} value={s.mode}>
+              {s.label}
+            </option>
           ))}
         </select>
       )}
@@ -103,16 +108,23 @@ export default function LibraryToolbar({ onScanClick, onClearClick }: Props) {
         aria-label="清空媒体库"
         title="清空媒体库（仅删除索引，不删除磁盘文件）"
       >
-        🗑 清空
+        <span style={{ marginRight: 5 }} aria-hidden="true">
+          <Icon name="trash" size={13} />
+        </span>
+        清空
       </button>
 
-      <button
-        type="button"
-        className={styles.scanBtn}
-        onClick={onScanClick}
-        disabled={scanning}
-      >
-        {scanning ? '扫描中...' : '📂 扫描媒体库'}
+      <button type="button" className={styles.scanBtn} onClick={onScanClick} disabled={scanning}>
+        {scanning ? (
+          '扫描中...'
+        ) : (
+          <>
+            <span style={{ marginRight: 5 }} aria-hidden="true">
+              <Icon name="folder" size={13} />
+            </span>
+            扫描媒体库
+          </>
+        )}
       </button>
     </div>
   );

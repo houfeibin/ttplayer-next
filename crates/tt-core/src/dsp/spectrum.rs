@@ -171,3 +171,105 @@ impl SpectrumAnalyzer {
     pub fn latest(&self) -> &SpectrumFrame { &self.latest }
     pub fn sample_rate(&self) -> u32 { self.sample_rate }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sine(freq: f32, sr: u32, n: usize) -> Vec<f32> {
+        (0..n)
+            .map(|i| {
+                let t = i as f32 / sr as f32;
+                (2.0 * std::f32::consts::PI * freq * t).sin() * 0.5
+            })
+            .collect()
+    }
+
+    #[test]
+    fn silence_produces_zero_bands() {
+        let mut a = SpectrumAnalyzer::new(2048, 256, 44100, 0.0);
+        a.feed_interleaved(&vec![0.0f32; 2048]);
+        let frame = a.analyze();
+        assert!(frame.peak < 1e-5, "silence peak: {}", frame.peak);
+        for &b in frame.bands.iter() {
+            assert_eq!(b, 0.0, "silence must yield zero magnitude");
+        }
+    }
+
+    #[test]
+    fn sine_produces_normalized_peak() {
+        let mut a = SpectrumAnalyzer::new(2048, 256, 44100, 0.0);
+        a.feed_interleaved(&sine(1000.0, 44100, 2048));
+        let frame = a.analyze();
+        assert!(frame.peak > 0.5, "sine peak too low: {}", frame.peak);
+        for &b in frame.bands.iter() {
+            assert!(
+                (0.0..=1.0).contains(&b),
+                "band magnitude out of range: {b}"
+            );
+        }
+    }
+
+    #[test]
+    fn sine_energy_concentrates_around_its_frequency_band() {
+        let mut a = SpectrumAnalyzer::new(2048, 256, 44100, 0.0);
+        a.feed_interleaved(&sine(1000.0, 44100, 2048));
+        let frame = a.analyze();
+        // 1000 Hz @ 44.1 kHz with fft_size=2048 lands on bin 46, which the
+        // log-spaced mapping places around band 143. Use a generous window to
+        // stay robust against rounding in the band-edge math.
+        let argmax = frame
+            .bands
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+            .map(|(i, _)| i)
+            .unwrap();
+        assert!(
+            (120..=165).contains(&argmax),
+            "argmax band {argmax} not near the 1000 Hz band"
+        );
+    }
+
+    #[test]
+    fn sine_peak_dominates_over_silence() {
+        let mut a = SpectrumAnalyzer::new(2048, 256, 44100, 0.0);
+        a.feed_interleaved(&vec![0.0f32; 2048]);
+        let silence_peak = a.analyze().peak;
+        a.feed_interleaved(&sine(2000.0, 44100, 2048));
+        let sine_peak = a.analyze().peak;
+        assert!(
+            sine_peak > silence_peak * 100.0,
+            "sine peak {sine_peak} should dominate silence {silence_peak}"
+        );
+    }
+
+    #[test]
+    fn smoothing_with_zero_decay_is_instantaneous() {
+        let mut a = SpectrumAnalyzer::new(2048, 256, 44100, 0.0);
+        a.feed_interleaved(&sine(440.0, 44100, 2048));
+        let first = a.analyze().clone();
+        let second = a.analyze().clone();
+        assert_eq!(first.bands, second.bands);
+    }
+
+    #[test]
+    fn repeated_feed_updates_result() {
+        let mut a = SpectrumAnalyzer::new(2048, 256, 44100, 0.0);
+        a.feed_interleaved(&vec![0.0f32; 2048]);
+        assert!(a.analyze().peak < 1e-5);
+        a.feed_interleaved(&sine(2000.0, 44100, 2048));
+        assert!(a.analyze().peak > 0.5);
+    }
+
+    #[test]
+    fn analyze_handles_partial_feed() {
+        // Feeding fewer samples than the FFT size must not panic; the ring
+        // keeps the last `n` samples and zero-pads the rest.
+        let mut a = SpectrumAnalyzer::new(2048, 256, 44100, 0.0);
+        a.feed_interleaved(&sine(1000.0, 44100, 512));
+        let frame = a.analyze();
+        assert!(frame.peak >= 0.0);
+        assert!(frame.peak <= 1.0);
+    }
+}

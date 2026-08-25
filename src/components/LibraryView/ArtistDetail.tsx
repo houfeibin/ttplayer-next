@@ -1,5 +1,6 @@
-import { useLibraryStore } from '@/stores/library';
 import { useLazyCover } from '@/hooks/useLazyCover';
+import { Icon } from '@/components/icon';
+import { useLibraryStore } from '@/stores/library';
 import AlbumCard from './AlbumCard';
 import styles from './ArtistDetail.module.css';
 import gridStyles from './Grid.module.css';
@@ -15,9 +16,18 @@ export default function ArtistDetail({ artistName }: Props) {
   const [coverRef, coverUrl] = useLazyCover(artist?.coverPath);
 
   if (!artist) {
-    return <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13 }}>
-      艺术家未找到
-    </div>;
+    return (
+      <div
+        style={{
+          padding: '40px 20px',
+          textAlign: 'center',
+          color: 'var(--text-secondary)',
+          fontSize: 13,
+        }}
+      >
+        艺术家未找到
+      </div>
+    );
   }
 
   // Albums belonging to this artist (matched by albumId reference).
@@ -32,13 +42,19 @@ export default function ArtistDetail({ artistName }: Props) {
           {coverUrl ? (
             <img src={coverUrl} alt="" />
           ) : (
-            <span className={styles.placeholder} aria-hidden="true">👤</span>
+            <span className={styles.placeholder} aria-hidden="true">
+              <Icon name="user" size={26} />
+            </span>
           )}
         </div>
         <div className={styles.info}>
           <span className={styles.label}>艺术家</span>
-          <span id="artist-detail-title" className={styles.name} title={artist.name}>{artist.name}</span>
-          <div className={styles.stats}>{artist.albumCount} 张专辑 · {artist.trackCount} 首作品</div>
+          <span id="artist-detail-title" className={styles.name} title={artist.name}>
+            {artist.name}
+          </span>
+          <div className={styles.stats}>
+            {artist.albumCount} 张专辑 · {artist.trackCount} 首作品
+          </div>
         </div>
       </div>
 

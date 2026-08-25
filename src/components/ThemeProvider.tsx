@@ -24,7 +24,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     (async () => {
       try {
         const raw = await themeGetMode();
-        currentMode = (raw === 'light' || raw === 'system') ? raw : 'dark';
+        currentMode = raw === 'light' || raw === 'system' ? raw : 'dark';
         apply(currentMode);
       } catch {
         // Fall back to dark

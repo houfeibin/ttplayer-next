@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '@/components/icon';
 import { useLibraryStore } from '@/stores/library';
 import styles from './ClearLibraryDialog.module.css';
 
@@ -74,26 +75,41 @@ export default function ClearLibraryDialog({ onClose }: Props) {
         aria-labelledby="clear-library-dialog-title"
       >
         <div id="clear-library-dialog-title" className={styles.title}>
-          🗑 清空媒体库
+          <span style={{ marginRight: 6 }}>
+            <Icon name="trash" size={15} />
+          </span>
+          清空媒体库
         </div>
 
         <div className={styles.warning}>
           此操作将清空媒体库中的所有索引数据，包括：
           <ul className={styles.impactList}>
-            <li><strong>{tracks}</strong> 首曲目</li>
-            <li><strong>{albums}</strong> 张专辑</li>
-            <li><strong>{artists}</strong> 位艺术家</li>
-            <li><strong>{genres}</strong> 个流派</li>
+            <li>
+              <strong>{tracks}</strong> 首曲目
+            </li>
+            <li>
+              <strong>{albums}</strong> 张专辑
+            </li>
+            <li>
+              <strong>{artists}</strong> 位艺术家
+            </li>
+            <li>
+              <strong>{genres}</strong> 个流派
+            </li>
           </ul>
         </div>
 
         <div className={styles.notice}>
-          ⚠️ 磁盘上的实际音频文件不会被删除，仅清除媒体库索引。
-          重新扫描原文件夹可完整恢复库数据。
+          <span style={{ marginRight: 6 }}>
+            <Icon name="warning" size={14} />
+          </span>
+          磁盘上的实际音频文件不会被删除，仅清除媒体库索引。 重新扫描原文件夹可完整恢复库数据。
         </div>
 
         {error && (
-          <div className={styles.error} role="alert">{error}</div>
+          <div className={styles.error} role="alert">
+            {error}
+          </div>
         )}
 
         <div className={styles.actions}>

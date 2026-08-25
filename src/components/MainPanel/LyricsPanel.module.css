@@ -75,13 +75,13 @@
 }
 
 .btnActive {
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
   background: rgba(var(--accent-rgb, 124, 108, 240), 0.12);
 }
 
 .offsetBadge {
   font-size: 10px;
-  color: #FBBF24;
+  color: #fbbf24;
   background: rgba(251, 191, 36, 0.1);
   padding: 1px 8px;
   border-radius: 10px;
@@ -127,13 +127,15 @@
 }
 
 .active {
-  color: var(--text-primary, #F0F0FF);
+  color: var(--text-primary, #f0f0ff);
   font-weight: 500;
   background: linear-gradient(90deg, rgba(var(--accent-rgb, 124, 108, 240), 0.1), transparent);
   padding: 0 14px;
   margin: 0 -14px;
   border-left: 3px solid var(--accent, #7c3aed);
-  text-shadow: 0 0 12px rgba(var(--accent-rgb, 124, 108, 240), 0.3), 0 1px 4px rgba(0, 0, 0, 0.6);
+  text-shadow:
+    0 0 12px rgba(var(--accent-rgb, 124, 108, 240), 0.3),
+    0 1px 4px rgba(0, 0, 0, 0.6);
 }
 
 .past {
@@ -145,17 +147,31 @@
 }
 
 .karaokeLine {
-  display: inline;
+  display: inline-block;
+  position: relative;
+  white-space: nowrap;
 }
 
-.word {
-  display: inline;
-  transition: color 0.15s ease, text-shadow 0.15s ease;
+/* 底层灰字：整行保持未唱色 */
+.karaokeLineBase {
+  display: inline-block;
+  color: var(--lyrics-inactive-color, rgba(255, 255, 255, 0.55));
 }
 
-.wordSung {
-  color: var(--accent-light, #C4B5FD);
-  text-shadow: 0 0 6px rgba(var(--accent-rgb, 124, 108, 240), 0.4);
+/* 高亮层：覆盖灰底，按行进度从左到右曝光（QQ 音乐式渐变填充）。
+   clip-path 右侧偏移由组件内联 --karaoke-fill-right 控制，可用 transition 平滑推进。 */
+.karaokeLineShine {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-block;
+  color: var(--accent, #a78bfa);
+  text-shadow:
+    0 0 12px rgba(var(--accent-rgb, 124, 108, 240), 0.75),
+    0 1px 3px rgba(0, 0, 0, 0.55);
+  /* 高亮层保留灰底的内边距/对齐；行文本以行内渐变主色 + 剪辑暴露 */
+  clip-path: inset(0 var(--karaoke-fill-right, 100%) 0 0);
+  transition: clip-path 0.1s linear;
 }
 
 /* ─── 搜索 ─── */

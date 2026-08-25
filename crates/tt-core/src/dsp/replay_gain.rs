@@ -67,3 +67,137 @@ impl AudioProcessor for ReplayGainProcessor {
     fn set_enabled(&mut self, e: bool) { self.enabled = e; }
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buffer::AudioBuffer;
+    use tt_common::ReplayGainInfo;
+
+    fn filled_buffer(channels: u16, frames: usize, value: f32) -> AudioBuffer {
+        let mut buf = AudioBuffer::new(channels, frames, 44100);
+        for ch in buf.data.iter_mut() {
+            ch.fill(value);
+        }
+        buf
+    }
+
+    #[test]
+    fn new_processor_is_disabled_flat() {
+        let p = ReplayGainProcessor::new();
+        assert!(!p.enabled());
+        assert_eq!(p.gain_db(), 0.0);
+    }
+
+    #[test]
+    fn zero_gain_stays_disabled() {
+        let mut p = ReplayGainProcessor::new();
+        p.set_gain_db(0.0);
+        assert!(!p.enabled());
+        assert_eq!(p.gain_db(), 0.0);
+    }
+
+    #[test]
+    fn positive_gain_boosts_signal() {
+        let mut p = ReplayGainProcessor::new();
+        p.set_gain_db(6.02); // ≈ ×2 linear
+        assert!(p.enabled());
+        let mut buf = filled_buffer(2, 32, 0.25);
+        p.process(&mut buf).unwrap();
+        let expected = 0.25 * 10.0_f32.powf(6.02 / 20.0);
+        for ch in &buf.data {
+            for &s in ch {
+                assert!((s - expected).abs() < 1e-4, "boosted sample {s}");
+            }
+        }
+    }
+
+    #[test]
+    fn negative_gain_attenuates_signal() {
+        let mut p = ReplayGainProcessor::new();
+        p.set_gain_db(-6.02);
+        let mut buf = filled_buffer(1, 16, 0.5);
+        p.process(&mut buf).unwrap();
+        let expected = 0.5 * 10.0_f32.powf(-6.02 / 20.0);
+        for &s in &buf.data[0] {
+            assert!((s - expected).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn disabled_processor_is_passthrough() {
+        let mut p = ReplayGainProcessor::new();
+        p.set_enabled(false);
+        let mut buf = filled_buffer(2, 16, 0.7);
+        p.process(&mut buf).unwrap();
+        for ch in &buf.data {
+            for &s in ch {
+                assert_eq!(s, 0.7, "disabled ReplayGain must not modify audio");
+            }
+        }
+    }
+
+    #[test]
+    fn set_from_rg_prefers_track_gain() {
+        let mut p = ReplayGainProcessor::new();
+        let rg = ReplayGainInfo {
+            track_gain: -3.0,
+            track_peak: 1.0,
+            album_gain: -6.0,
+            album_peak: 1.0,
+        };
+        p.set_from_rg(&rg);
+        assert_eq!(p.gain_db(), -3.0);
+        assert!(p.enabled());
+    }
+
+    #[test]
+    fn set_from_rg_falls_back_to_album_gain() {
+        let mut p = ReplayGainProcessor::new();
+        let rg = ReplayGainInfo {
+            track_gain: 0.0,
+            track_peak: 1.0,
+            album_gain: -6.0,
+            album_peak: 1.0,
+        };
+        p.set_from_rg(&rg);
+        assert_eq!(p.gain_db(), -6.0);
+    }
+
+    #[test]
+    fn set_from_rg_disables_when_both_zero() {
+        let mut p = ReplayGainProcessor::new();
+        let rg = ReplayGainInfo {
+            track_gain: 0.0,
+            track_peak: 0.0,
+            album_gain: 0.0,
+            album_peak: 0.0,
+        };
+        p.set_from_rg(&rg);
+        assert!(!p.enabled());
+    }
+
+    #[test]
+    fn set_from_rg_treats_tiny_gain_as_zero() {
+        // |gain| <= 0.01 dB is treated as "no gain" (rounding noise guard).
+        let mut p = ReplayGainProcessor::new();
+        let rg = ReplayGainInfo {
+            track_gain: 0.005,
+            track_peak: 1.0,
+            album_gain: -6.0,
+            album_peak: 1.0,
+        };
+        p.set_from_rg(&rg);
+        // Track gain below threshold → falls through to album gain.
+        assert_eq!(p.gain_db(), -6.0);
+    }
+
+    #[test]
+    fn reset_restores_flat_state() {
+        let mut p = ReplayGainProcessor::new();
+        p.set_gain_db(5.0);
+        p.reset();
+        assert!(!p.enabled());
+        assert_eq!(p.gain_db(), 0.0);
+    }
+}

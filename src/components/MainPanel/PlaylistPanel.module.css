@@ -56,12 +56,12 @@
 }
 
 .modeSelect:focus {
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
 }
 
 .modeSelectActive {
   background: rgba(var(--accent-rgb, 124, 108, 240), 0.15);
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
 }
 
 .count {
@@ -76,10 +76,7 @@
   flex: 1;
   overflow-y: auto;
   padding: 4px 10px 10px 10px;
-  /* Smooth scrolling for programmatic scrollIntoView calls (~300ms ease-out).
-     This complements the JS `behavior: 'smooth'` and ensures a consistent
-     animation across browsers. */
-  scroll-behavior: smooth;
+  /* 切歌时播放列表瞬时定位到当前项，无滚动动画；故不使用 scroll-behavior:smooth */
 }
 
 .list::-webkit-scrollbar {
@@ -159,7 +156,7 @@
 }
 
 .active .name {
-  color: var(--text-primary, #F0F0FF);
+  color: var(--text-primary, #f0f0ff);
   font-weight: 500;
 }
 
@@ -206,7 +203,7 @@
 
 .iconBtn:hover:not(:disabled) {
   background: rgba(var(--accent-rgb, 124, 108, 240), 0.15);
-  color: var(--accent-light, #C4B5FD);
+  color: var(--accent-light, #c4b5fd);
 }
 
 .iconBtn:disabled {
@@ -232,7 +229,7 @@
 
 .removeBtn:hover {
   background: rgba(233, 69, 96, 0.15);
-  color: #E94560;
+  color: #e94560;
 }
 
 /* 空状态 */

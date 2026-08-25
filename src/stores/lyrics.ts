@@ -24,6 +24,10 @@ interface LyricsState {
   setLines: (lines: LrcLine[]) => void;
   setCurrentIndex: (index: number | null) => void;
   setProgress: (progress: number) => void;
+  /** 原子更新 currentIndex 与 progress。index/progress 来自同一后端 tick，
+   *  必须一次 set，避免原生 subscribe 捕获"index 已变但 progress 仍是上句末尾值"的
+   *  中间态（否则桌面歌词会在切句瞬间整行误亮）。 */
+  setTiming: (index: number | null, progress: number) => void;
   setHasLyrics: (has: boolean) => void;
   setOffset: (offset: number) => void;
   addOffset: (delta: number) => void;
@@ -60,6 +64,7 @@ export const useLyricsStore = create<LyricsState>()(
       setLines: (lines) => set({ lines, hasLyrics: lines.length > 0 }),
       setCurrentIndex: (currentIndex) => set({ currentIndex }),
       setProgress: (progress) => set({ progress }),
+      setTiming: (currentIndex, progress) => set({ currentIndex, progress }),
       setHasLyrics: (has) => set({ hasLyrics: has }),
       setOffset: (offset) => set({ offset }),
       addOffset: (delta) => set((s) => ({ offset: s.offset + delta })),
@@ -71,7 +76,8 @@ export const useLyricsStore = create<LyricsState>()(
       setInactiveColor: (inactiveColor) => set({ inactiveColor }),
       setFontFamily: (fontFamily) => set({ fontFamily }),
       setTextAlign: (textAlign) => set({ textAlign }),
-      clear: () => set({ lines: [], currentIndex: null, progress: 0, hasLyrics: false, onlineResults: [] }),
+      clear: () =>
+        set({ lines: [], currentIndex: null, progress: 0, hasLyrics: false, onlineResults: [] }),
     }),
     {
       name: 'ttplayer:lyrics-style',

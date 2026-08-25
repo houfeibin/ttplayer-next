@@ -1,13 +1,13 @@
 import { create } from 'zustand';
 import {
+  type Library,
+  type LibraryStatus,
+  type LibrarySummary,
   libraryClear,
   libraryGet,
   libraryGetCover,
   libraryGetStatus,
   libraryScan,
-  type Library,
-  type LibraryStatus,
-  type LibrarySummary,
 } from '@/utils/ipc/library';
 import { logWarn } from '@/utils/logger';
 
@@ -160,14 +160,18 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
   setAlbumSort: (albumSort) => set({ albumSort }),
   setArtistSort: (artistSort) => set({ artistSort }),
 
-  selectAlbum: (selectedAlbumId) => set({ selectedAlbumId, selectedArtistName: null, selectedGenreName: null }),
-  selectArtist: (selectedArtistName) => set({ selectedArtistName, selectedAlbumId: null, selectedGenreName: null }),
-  selectGenre: (selectedGenreName) => set({ selectedGenreName, selectedAlbumId: null, selectedArtistName: null }),
-  clearSelection: () => set({
-    selectedAlbumId: null,
-    selectedArtistName: null,
-    selectedGenreName: null,
-  }),
+  selectAlbum: (selectedAlbumId) =>
+    set({ selectedAlbumId, selectedArtistName: null, selectedGenreName: null }),
+  selectArtist: (selectedArtistName) =>
+    set({ selectedArtistName, selectedAlbumId: null, selectedGenreName: null }),
+  selectGenre: (selectedGenreName) =>
+    set({ selectedGenreName, selectedAlbumId: null, selectedArtistName: null }),
+  clearSelection: () =>
+    set({
+      selectedAlbumId: null,
+      selectedArtistName: null,
+      selectedGenreName: null,
+    }),
 
   getCover: (path) => {
     const cache = get().coverCache;

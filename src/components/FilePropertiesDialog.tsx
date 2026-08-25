@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from '@/components/icon';
 import styles from './FilePropertiesDialog.module.css';
 
 interface FileProperties {
@@ -100,8 +101,15 @@ export default function FilePropertiesDialog({ filePath, onClose }: Props) {
         aria-labelledby="file-props-title"
       >
         <div className={styles.header}>
-          <span id="file-props-title" className={styles.title}>📄 文件属性</span>
-          <button className={styles.closeBtn} onClick={onClose} aria-label="关闭">✕</button>
+          <span id="file-props-title" className={styles.title}>
+            <span style={{ marginRight: 6 }}>
+              <Icon name="file" size={15} />
+            </span>
+            文件属性
+          </span>
+          <button className={styles.closeBtn} onClick={onClose} aria-label="关闭">
+            <Icon name="close" size={13} />
+          </button>
         </div>
 
         <div className={styles.tabs} role="tablist">
@@ -110,19 +118,34 @@ export default function FilePropertiesDialog({ filePath, onClose }: Props) {
             onClick={() => setActiveTab('info')}
             role="tab"
             aria-selected={activeTab === 'info'}
-          >🎵 基本信息</button>
+          >
+            <span style={{ marginRight: 5 }} aria-hidden="true">
+              <Icon name="file" size={13} />
+            </span>
+            基本信息
+          </button>
           <button
             className={`${styles.tab} ${activeTab === 'tags' ? styles.activeTab : ''}`}
             onClick={() => setActiveTab('tags')}
             role="tab"
             aria-selected={activeTab === 'tags'}
-          >🏷️ 标签</button>
+          >
+            <span style={{ marginRight: 5 }} aria-hidden="true">
+              <Icon name="tag" size={13} />
+            </span>
+            标签
+          </button>
           <button
             className={`${styles.tab} ${activeTab === 'technical' ? styles.activeTab : ''}`}
             onClick={() => setActiveTab('technical')}
             role="tab"
             aria-selected={activeTab === 'technical'}
-          >⚙️ 技术</button>
+          >
+            <span style={{ marginRight: 5 }} aria-hidden="true">
+              <Icon name="settings" size={13} />
+            </span>
+            技术
+          </button>
         </div>
 
         <div className={styles.content}>
@@ -158,8 +181,14 @@ export default function FilePropertiesDialog({ filePath, onClose }: Props) {
                   {renderRow('音轨号 (Track)', props.track)}
                   {renderRow('流派 (Genre)', props.genre)}
                   {renderRow('注释 (Comment)', props.comment)}
-                  {renderRow('ReplayGain (Track)', props.rgTrackGain?.toFixed(2) ? `${props.rgTrackGain!.toFixed(2)} dB` : null)}
-                  {renderRow('ReplayGain (Album)', props.rgAlbumGain?.toFixed(2) ? `${props.rgAlbumGain!.toFixed(2)} dB` : null)}
+                  {renderRow(
+                    'ReplayGain (Track)',
+                    props.rgTrackGain?.toFixed(2) ? `${props.rgTrackGain!.toFixed(2)} dB` : null,
+                  )}
+                  {renderRow(
+                    'ReplayGain (Album)',
+                    props.rgAlbumGain?.toFixed(2) ? `${props.rgAlbumGain!.toFixed(2)} dB` : null,
+                  )}
                 </div>
               )}
 
