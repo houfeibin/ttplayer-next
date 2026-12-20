@@ -1,11 +1,11 @@
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use crate::codecs::CodecRegistry;
-use crate::dsp::crossfade::{crossfade_channel, CrossfadeResampler, CrossfadeSender};
+use crate::dsp::crossfade::{CrossfadeResampler, CrossfadeSender, crossfade_channel};
 
-use super::{SharedCrossfadeRx, AudioPipeline};
+use super::{AudioPipeline, SharedCrossfadeRx};
 
 impl AudioPipeline {
     /// Background thread that decodes the next track and sends samples via channel
@@ -26,7 +26,9 @@ impl AudioPipeline {
 
         tracing::info!(
             "CROSSFADE DECODE: {} | {}Hz {}ch{}",
-            path.display(), sample_rate, channels,
+            path.display(),
+            sample_rate,
+            channels,
             if conv.is_some() { " (resampling)" } else { "" },
         );
 
@@ -50,9 +52,13 @@ impl AudioPipeline {
                         continue;
                     }
                     let out_frames = out.len() / channels.max(1) as usize;
-                    if tx.send(
-                        crate::dsp::crossfade::CrossfadeChunk { samples: out, frames: out_frames }
-                    ).is_err() {
+                    if tx
+                        .send(crate::dsp::crossfade::CrossfadeChunk {
+                            samples: out,
+                            frames: out_frames,
+                        })
+                        .is_err()
+                    {
                         tracing::info!("Crossfade channel closed (receiver dropped)");
                         break;
                     }
@@ -129,14 +135,17 @@ impl AudioPipeline {
         // previous hard bail that left format-mismatched transitions gapless.
         let next_rate = instance.sample_rate();
         let next_ch = instance.channels();
-        let conv = match CrossfadeResampler::new(
-            next_rate, next_ch, cur_sample_rate, cur_channels,
-        ) {
+        let conv = match CrossfadeResampler::new(next_rate, next_ch, cur_sample_rate, cur_channels)
+        {
             Ok(c) => c,
             Err(e) => {
                 tracing::warn!(
                     "CROSSFADE: resampler init failed ({}Hz {}ch → {}Hz {}ch): {}; skipping",
-                    next_rate, next_ch, cur_sample_rate, cur_channels, e,
+                    next_rate,
+                    next_ch,
+                    cur_sample_rate,
+                    cur_channels,
+                    e,
                 );
                 return false;
             }

@@ -63,6 +63,17 @@ export async function lyricsLoadOnline(source: string, id: string): Promise<bool
   return invoke('lyrics_load_online', { source, id });
 }
 
+/** Set the user timeline offset (ms) applied to the loaded lyrics.
+ *  Backend clamps to ±60000ms and resets to 0 on track change. */
+export async function lyricsSetOffset(offsetMs: number): Promise<void> {
+  return invoke('lyrics_set_offset', { offsetMs });
+}
+
+/** Get the current user timeline offset (ms). */
+export async function lyricsGetOffset(): Promise<number> {
+  return invoke('lyrics_get_offset');
+}
+
 /** Save the currently loaded lyrics to `{audio_stem}.lrc` in the same directory. */
 export async function lyricsSaveToFile(audioPath: string): Promise<string> {
   return invoke('lyrics_save_to_file', { audioPath });

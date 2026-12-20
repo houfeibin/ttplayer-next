@@ -5,6 +5,7 @@ import { applySkin } from '@/components/SkinProvider';
 import { useLyricsStore } from '@/stores/lyrics';
 import { usePlayerStore } from '@/stores/player';
 import { useSkinStore } from '@/stores/skin';
+import { toast } from '@/stores/toast';
 import {
   crossfadeGetDuration,
   crossfadeSetDuration,
@@ -17,6 +18,7 @@ import {
   desktopLyricsGet,
   desktopLyricsReset,
   desktopLyricsSet,
+  setBalance as ipcSetBalance,
   setVolume as ipcSetVolume,
   lyricsGetCookie,
   lyricsSetCookie,
@@ -30,6 +32,7 @@ import AudioSection from './settings/AudioSection';
 import CookieSection from './settings/CookieSection';
 import DesktopLyricsSection from './settings/DesktopLyricsSection';
 import FontsSection from './settings/FontsSection';
+import HistorySection from './settings/HistorySection';
 import MainLyricsSection from './settings/MainLyricsSection';
 import SkinSection from './settings/SkinSection';
 
@@ -42,12 +45,14 @@ type ThemeMode = 'dark' | 'light' | 'system';
 export default function SettingsPanel({ onClose }: Props) {
   const volume = usePlayerStore((s) => s.volume);
   const setVolume = usePlayerStore((s) => s.setVolume);
+  const balance = usePlayerStore((s) => s.balance);
+  const setBalance = usePlayerStore((s) => s.setBalance);
   const currentSkinId = useSkinStore((s) => s.currentSkinId);
   const availableSkins = useSkinStore((s) => s.availableSkins);
 
   const [crossfadeMs, setCrossfadeMs] = useState(3000);
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
-  const [activeTab, setActiveTab] = useState<'audio' | 'lyrics' | 'skin' | 'about'>('audio');
+  const [activeTab, setActiveTab] = useState<'audio' | 'lyrics' | 'skin' | 'history' | 'about'>('audio');
 
   // Lyrics provider cookie state (NetEase + QQ Music)
   const [neteaseCookie, setNeteaseCookie] = useState('');
@@ -84,6 +89,13 @@ export default function SettingsPanel({ onClose }: Props) {
     crossfadeGetDuration()
       .then((ms) => setCrossfadeMs(ms))
       .catch((e) => logWarn('crossfadeGetDuration', e));
+    // 阶段 2.1: backend fell back to the default output device (unplugged
+    // device / stream failure) — inform the user.
+    let unlisten: (() => void) | null = null;
+    listen('output-device-fallback', () => {
+      toast.warn('输出设备不可用，已切换到系统默认设备');
+    }).then((fn) => (unlisten = fn)).catch(() => {});
+    return () => { unlisten?.(); };
   }, []);
 
   useEffect(() => {
@@ -163,6 +175,12 @@ export default function SettingsPanel({ onClose }: Props) {
     const clamped = Math.max(0, Math.min(100, val));
     setVolume(clamped);
     await ipcSetVolume(clamped);
+  };
+
+  // 阶段 2.2: balance slider — optimistic store update + backend IPC.
+  const handleBalanceChange = async (val: number) => {
+    setBalance(val);
+    await ipcSetBalance(val).catch((e) => logWarn('balance_set', e));
   };
 
   const handleCrossfadeChange = async (val: number) => {
@@ -291,6 +309,13 @@ export default function SettingsPanel({ onClose }: Props) {
               <span className={styles.navText}>外观</span>
             </button>
             <button
+              className={`${styles.navItem} ${activeTab === 'history' ? styles.activeNav : ''}`}
+              onClick={() => setActiveTab('history')}
+            >
+              <span className={styles.navIcon}><Icon name="playlist" size={15} /></span>
+              <span className={styles.navText}>历史</span>
+            </button>
+            <button
               className={`${styles.navItem} ${activeTab === 'about' ? styles.activeNav : ''}`}
               onClick={() => setActiveTab('about')}
             >
@@ -304,8 +329,10 @@ export default function SettingsPanel({ onClose }: Props) {
             {activeTab === 'audio' && (
               <AudioSection
                 volume={volume}
+                balance={balance}
                 crossfadeMs={crossfadeMs}
                 onVolumeChange={handleVolumeChange}
+                onBalanceChange={handleBalanceChange}
                 onCrossfadeChange={handleCrossfadeChange}
               />
             )}
@@ -373,6 +400,8 @@ export default function SettingsPanel({ onClose }: Props) {
                 onSkinChange={handleSkinChange}
               />
             )}
+
+            {activeTab === 'history' && <HistorySection />}
 
             {activeTab === 'about' && <AboutSection />}
           </div>

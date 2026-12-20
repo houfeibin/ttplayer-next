@@ -52,7 +52,10 @@ pub fn yrc_to_enhanced_lrc(yrc: &str) -> String {
         if parts.len() < 2 {
             continue;
         }
-        let start_ms: u32 = match parts[0].parse() { Ok(v) => v, Err(_) => continue };
+        let start_ms: u32 = match parts[0].parse() {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
         let rest = &line[close + 1..];
 
         let words = parse_yrc_words(rest, start_ms);
@@ -139,7 +142,10 @@ pub fn qrc_to_enhanced_lrc(qrc: &str) -> String {
         if parts.len() < 2 {
             continue;
         }
-        let start_ms: u32 = match parts[0].parse() { Ok(v) => v, Err(_) => continue };
+        let start_ms: u32 = match parts[0].parse() {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
         let rest = &line[close + 1..];
 
         let words = parse_qrc_words(rest, start_ms);

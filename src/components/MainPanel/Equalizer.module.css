@@ -27,7 +27,7 @@
   border: 1px solid var(--border-color);
   border-radius: 4px;
   background: transparent;
-  color: #888;
+  color: var(--text-secondary);
   font-size: 16px;
   cursor: pointer;
   display: flex;
@@ -78,7 +78,7 @@
   height: 18px;
   border-radius: 3px;
   background: var(--accent);
-  border: 2px solid #fff;
+  border: 2px solid var(--bg-secondary);
   cursor: pointer;
 }
 
@@ -87,7 +87,7 @@
   height: 16px;
   border-radius: 3px;
   background: var(--accent);
-  border: 2px solid #fff;
+  border: 2px solid var(--bg-secondary);
   cursor: pointer;
 }
 
@@ -126,6 +126,71 @@
 .presetBtn:hover {
   border-color: var(--accent);
   color: var(--text-primary);
+}
+
+/* ――― User-saved profiles (阶段 4.1) ――― */
+
+.profileChipWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Small × delete affordance in the chip's top-right corner */
+.profileDelete {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background: var(--bg-elevated, var(--bg-secondary, transparent));
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.profileChipWrap:hover .profileDelete {
+  display: inline-flex;
+}
+
+.profileDelete:hover {
+  border-color: var(--color-danger, #ef4444);
+  color: var(--color-danger, #ef4444);
+}
+
+.profileSaveBtn {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.saveRow {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.saveInput {
+  width: 140px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.saveInput:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 .presetActive {
@@ -168,7 +233,7 @@
   height: 14px;
   border-radius: 3px;
   background: var(--accent);
-  border: 2px solid #fff;
+  border: 2px solid var(--bg-secondary);
   cursor: pointer;
 }
 
@@ -177,7 +242,7 @@
   height: 14px;
   border-radius: 3px;
   background: var(--accent);
-  border: 2px solid #fff;
+  border: 2px solid var(--bg-secondary);
   cursor: pointer;
 }
 

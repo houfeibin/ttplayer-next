@@ -11,7 +11,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getTextWidth } from '@/utils/dom';
 import { registerCustomFontFromPath } from '@/utils/fonts';
-import { loadDirectionalGeometry, saveDirectionalGeometry } from '@/utils/geometry';
 import {
   DESKTOP_LYRICS_FONT_COLOR_DEFAULT,
   DESKTOP_LYRICS_FONT_DEFAULT,
@@ -371,7 +370,9 @@ function DesktopLyrics() {
     };
   }, [settings.locked]);
 
-  // 窗口位置/大小持久化：移动或缩放时保存几何信息，下次打开时恢复
+  // 窗口位置/大小持久化：移动或缩放时保存几何信息，下次打开时恢复。
+  // 通过后端 desktop_lyrics_set 写入 desktop_lyrics_settings.json（localStorage
+  // 位于 TEMP 下的 WebView2 数据目录且异常退出不落盘，重启后会丢失）。
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const win = getCurrentWindow();
@@ -386,13 +387,13 @@ function DesktopLyrics() {
           const y = Math.round(pos.y / scaleFactor);
           const width = Math.round(size.width / scaleFactor);
           const height = Math.round(size.height / scaleFactor);
-          // 按当前显示方向选择 key，横屏/竖屏分别保存，避免互相覆盖
-          saveDirectionalGeometry(displayIsVerticalRef.current ? 'vertical' : 'horizontal', {
-            x,
-            y,
-            width,
-            height,
-          });
+          // 按当前显示方向选择字段，横屏/竖屏分别保存，避免互相覆盖
+          const geometry = { x, y, width, height };
+          void desktopLyricsSet(
+            displayIsVerticalRef.current
+              ? { geometry_vertical: geometry }
+              : { geometry_horizontal: geometry },
+          ).catch((e) => console.warn('[DesktopLyrics] save geometry:', e));
         } catch {
           /* ignore */
         }
@@ -595,7 +596,7 @@ function DesktopLyrics() {
     width: number;
     height: number;
   } | null>(null);
-  // 首次挂载跳过自动 resize：使用 localStorage 中保存的几何作为默认尺寸，
+  // 首次挂载跳过自动 resize：保留主窗口按后端持久化几何创建的初始尺寸，
   // 确保用户已调整的尺寸参数在重启后仍能保持。
   const isFirstRunRef = useRef(true);
   // 记录上次触发 auto-resize 的各参数快照，用于识别"仅字体族变化"：
@@ -615,7 +616,7 @@ function DesktopLyrics() {
     // 设置未加载前不执行（避免默认值→加载值的变化触发方向切换）
     if (!settingsLoadedRef.current) return;
     const key = { fontFamily, fontSize, bold, italic, isVertical };
-    // 首次（设置加载后）：跳过自动 resize，保留 localStorage 中恢复的初始尺寸；
+    // 首次（设置加载后）：跳过自动 resize，保留启动时恢复的初始尺寸；
     // 同时记录基线 key，使后续第一次真实字体变化能被识别为"仅字体族变化"。
     if (isFirstRunRef.current) {
       isFirstRunRef.current = false;
@@ -698,7 +699,7 @@ function DesktopLyrics() {
             height: size.height,
           };
 
-          // 优先精准恢复上次竖屏几何；无保存则从 localStorage 跨会话恢复；均无则计算右侧居中
+          // 优先精准恢复上次竖屏几何；无保存则从后端设置跨会话恢复；均无则计算右侧居中
           const savedV = savedVerticalGeometryRef.current;
           if (savedV) {
             // 同会话：物理坐标精准恢复（0 像素误差）
@@ -706,8 +707,8 @@ function DesktopLyrics() {
             await win.setPosition(new PhysicalPosition(savedV.x, savedV.y));
           } else {
             const sf = await win.scaleFactor();
-            // 跨会话：从 localStorage 读取逻辑坐标，转换为物理坐标恢复
-            const savedVLog = loadDirectionalGeometry('vertical');
+            // 跨会话：从后端设置读取逻辑坐标，转换为物理坐标恢复
+            const savedVLog = settings.geometry_vertical;
             if (savedVLog) {
               await win.setSize(
                 new PhysicalSize(
@@ -755,15 +756,15 @@ function DesktopLyrics() {
             height: size.height,
           };
 
-          // 精准恢复横屏几何：同会话用物理坐标（0 像素误差），跨会话从 localStorage 恢复
+          // 精准恢复横屏几何：同会话用物理坐标（0 像素误差），跨会话从后端设置恢复
           const saved = savedHorizontalGeometryRef.current;
           if (saved) {
             await win.setSize(new PhysicalSize(saved.width, saved.height));
             await win.setPosition(new PhysicalPosition(saved.x, saved.y));
           } else {
-            // 跨会话：从 localStorage 读取逻辑坐标，转换为物理坐标恢复
+            // 跨会话：从后端设置读取逻辑坐标，转换为物理坐标恢复
             const sf = await win.scaleFactor();
-            const savedHLog = loadDirectionalGeometry('horizontal');
+            const savedHLog = settings.geometry_horizontal;
             if (savedHLog) {
               await win.setSize(
                 new PhysicalSize(

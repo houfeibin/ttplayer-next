@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.0-blue">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.5.0-blue">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-1.96+-orange">
   <img alt="React" src="https://img.shields.io/badge/React-19-black">
@@ -315,6 +315,11 @@ TTPlayer-Next 通过 Tauri 的 IPC 机制暴露了一系列命令，前端通过
 | `player_get_state` | 获取播放状态 |
 | `player_seek` | 跳转到指定位置（毫秒） |
 | `player_set_volume` | 设置音量（0-100） |
+| `balance_set` / `balance_get` | 设置/获取左右声道平衡（-1.0 左 ~ +1.0 右，v0.5.0） |
+| `player_get_output_devices` | 枚举输出设备（v0.5.0） |
+| `player_set_output_device` | 运行时切换输出设备（"" = 跟随系统默认，不断播，v0.5.0） |
+| `player_get_current_output_device` | 当前输出实际绑定的设备名（v0.5.0） |
+| `scope_set_enabled` / `scope_get_enabled` | 示波器可视化开关（开启且播放中时事件 payload 附带 `scope`，v0.5.0） |
 
 ### 均衡器
 
@@ -325,12 +330,16 @@ TTPlayer-Next 通过 Tauri 的 IPC 机制暴露了一系列命令，前端通过
 | `eq_get_preamp` | 获取前置增益 |
 | `eq_set_preamp` | 设置前置增益 |
 | `eq_reset` | 重置均衡器 |
+| `eq_save_profile` | 将当前 EQ 保存为命名配置（按名 upsert，存 `eq_profiles.json`，v0.5.0） |
+| `eq_list_profiles` | 列出用户保存的 EQ 配置（v0.5.0） |
+| `eq_load_profile` | 应用指定配置到当前 EQ（v0.5.0） |
+| `eq_delete_profile` | 删除指定配置（v0.5.0） |
 
 ### 播放列表
 
 | 命令 | 说明 |
 |------|------|
-| `playlist_add_files` | 添加文件 |
+| `playlist_add_files` | 添加文件（v0.5.0 起自动识别 `.cue` 并展开分轨） |
 | `playlist_add_folder` | 添加文件夹 |
 | `playlist_get_items` | 获取列表项 |
 | `playlist_next` / `playlist_prev` | 上一首 / 下一首 |
@@ -349,10 +358,27 @@ TTPlayer-Next 通过 Tauri 的 IPC 机制暴露了一系列命令，前端通过
 | `lyrics_auto_load` | 自动匹配加载 |
 | `lyrics_search_online` | 在线搜索（双源 failover：网易云优先 → QQ 音乐回退） |
 | `lyrics_load_online` | 加载在线歌词（按 `source` 路由：weapi / musicu.fcg） |
-| `lyrics_save_to_file` | 保存歌词到文件（保留逐字时序的增强 LRC） |
+| `lyrics_save_to_file` | 保存歌词到文件（保留逐字时序的增强 LRC；保存时用户偏移会写回时间戳，v0.5.0） |
 | `lyrics_get_lines` | 获取歌词行 |
+| `lyrics_set_offset` / `lyrics_get_offset` | 设置/获取歌词时间轴用户偏移（ms，换歌自动归零，v0.5.0） |
 | `lyrics_set_cookie` / `lyrics_get_cookie` / `lyrics_has_cookie` | 设置 / 获取 / 查询某 provider 的 Cookie（netease / qqmusic） |
 | `lyrics_list_providers` | 列出可用歌词 provider |
+
+### 播放历史
+
+| 命令 | 说明 |
+|------|------|
+| `history_get_recent` | 最近播放记录（新→旧，上限 500 条；仅记录收听 ≥50% 的曲目，v0.5.0） |
+| `history_clear` | 清空播放历史（真实删除 `history.json` 内容，v0.5.0） |
+
+### 媒体库
+
+| 命令 | 说明 |
+|------|------|
+| `library_scan` | 扫描目录重建媒体库 |
+| `library_get` / `library_get_status` / `library_clear` | 获取库 / 扫描状态 / 清空库 |
+| `library_get_cover` | 按曲目路径懒加载封面 |
+| `library_watch_get_enabled` / `library_watch_set_enabled` | 媒体库目录自动监听开关（目录文件增删 ≤2s 自动增量更新，v0.5.0） |
 
 ### 标签与文件
 
@@ -396,9 +422,12 @@ TTPlayer-Next 通过 Tauri 的 IPC 机制暴露了一系列命令，前端通过
 
 | 事件 | 说明 |
 |------|------|
-| `player-state-update` | 播放状态更新（约 20fps，含位置、音量、频谱、歌词；Idle 时降频发送） |
+| `player-state-update` | 播放状态更新（约 20fps，含位置、音量、频谱、歌词；v0.5.0 起含 `balance` 回显，示波器开启且播放中附 `scope: f32[128]`；Idle 时降频发送） |
 | `desktop-lyrics-settings-changed` | 桌面歌词设置变更（跨窗口同步） |
 | `fonts-settings-changed` | 字体设置变更（跨窗口同步） |
+| `output-device-fallback` | 输出设备失效自动回退系统默认（如 USB 耳机拔出，v0.5.0） |
+| `library-updated` | 媒体库目录监听增量扫描后有变化（payload 为 `LibrarySummary`，v0.5.0） |
+| `global-hotkey` | 任务栏缩略图按钮点击转发（payload `"prev"` / `"play_pause"` / `"next"`，仅 Windows，v0.5.0） |
 
 > 注：`desktop_lyrics_set` 命令参数使用 camelCase 键名（`fontSize`、`fontFamily`、`fontColor`），Tauri 2 会自动转换为 Rust 的 snake_case 参数。
 
@@ -525,6 +554,56 @@ cargo test -p tt-common -p tt-core -p tt-tags -p tt-playlist
 常用 type：`feat`（新功能）、`fix`（修复）、`refactor`（重构）、`docs`（文档）、`test`（测试）、`chore`（构建/工具）。
 
 ## 版本变更记录
+
+### v0.5.0
+
+本次发布对标 [Sonic853/TTPlayer](https://gitee.com/Sonic853/TTPlayer)（千千静听逆向复刻版）补齐系统集成与播放核心行为，聚焦「系统集成及格线 + 老用户肌肉记忆 + 体验丰富度」三条主线。
+
+#### 新增功能
+
+- **SMTC 系统媒体控制**（仅 Windows）：集成 `souvlaki`，系统音量浮窗/媒体面板显示曲名、艺术家、封面（自动落盘临时文件）与进度条；蓝牙耳机/键盘媒体键与系统面板的播放/暂停/上一首/下一首/跳转/音量全部生效。WinRT 对象持有于专用线程（apartment 亲和），状态经 channel 投递，不阻塞 20Hz 推送线程
+- **任务栏缩略图按钮**（仅 Windows）：`windows` crate 直调 `ITaskbarList3`，悬停任务栏图标显示 prev/play-pause/next 三按钮（GDI 绘制 16×16 ARGB 图标），点击经 WM_COMMAND 子类化转发；`TaskbarCreated` 消息触发 Explorer 重启后自动重初始化
+- **单实例保护 + 文件关联 + 命令行打开**：`tauri-plugin-single-instance` 首位注册，二次启动立即转交 argv 退出；`tauri.conf.json` 配置音频扩展名 `fileAssociations`（NSIS 安装时写注册表）；命令行传多个文件全部入列并从第一个开始播放
+- **输出设备选择**：设置页枚举所有输出设备并可运行时热切换（不断播、进度不跳、音量/EQ 保持，10ms 淡出 → 重建输出 → 15ms 淡入）；设备拔出/流失败自动回退系统默认并发 Toast 提示；选择"跟随系统默认"后跟随系统切换
+- **左右声道平衡（balance）**：`VolumeProcessor` 新增 pan（线性衰减声像法则，不放大对侧声道），设置页滑杆实时生效，20Hz 事件回显
+- **暂停/跳转防爆音（micro-fade）**：pause/stop/seek 前 15ms 淡出、resume 15ms 淡入（`AtomicFade` 在输出回调逐样本生效）；crossfade 进行中自动跳过，两层淡变不叠加
+- **CUE 分轨支持**：自研轻量 parser（UTF-8 BOM / UTF-8 / chardetng GBK 兜底），添加 `.cue` 自动展开为多逻辑曲目（`path#N`），TITLE/PERFORMER 正确显示；分轨起点样本精确 seek、终点在 decode 线程按样本数截断（防 10s 预缓冲溢出播到下一轨）；分轨间跳过 crossfade 预缓冲（下一轨解码器暂不支持起始偏移）
+- **歌词时间轴调整**（原版标志性交互）：滚轮 ±500ms/格（Shift ±100ms 微调）、拖动当前歌词行按行高折算偏移；偏移实时作用于后端引擎（20Hz 回显预览），桌面歌词/全屏播放器同步；`lyrics_save_to_file` 保存时偏移写回时间戳；换歌自动归零；偏移徽标点击归零
+- **EQ 自定义配置持久化**：当前 EQ 可命名保存（`eq_profiles.json`，原子写，上限 50 个），均衡器页一键应用/删除，内置预设保留为只读
+- **播放历史**：新增 `history.rs`（环形上限 500 条，`history.json` 原子写 + 防抖 saver）；20Hz 推送线程逐 tick 累计真实收听时长（seek 回退不计入），仅收听 ≥50% 的曲目计入；设置页新增「历史」标签页（只读列表 + 两步确认清空，真实删除文件内容）
+- **媒体库目录自动监听**：`notify` v6 递归监听 `scanned_root`，1s 防抖合并事件后增量扫描（路径集合未变化时不读任何标签）；工具栏新增「自动更新」开关（默认开、持久化）；变化后广播 `library-updated` 自动刷新前端
+- **示波器可视化**：`dsp/scope.rs` 在输出回调 pre-volume 处 tap PCM（与频谱同点、与输出增益无关），环形保存单声道混合；推送线程按开关附加 `scope: f32[128]`（关闭时字段完全省略）；频谱/示波器/关闭三态循环切换按钮（持久化），歌词面板背景与全屏播放器均生效
+- **皮肤系统扩展**：新增 5 套内置皮肤（rice-paper 宣纸 / deep-space 深空 / celadon 青瓷 / mono-slate 灰阶 / cream-peach 蜜桃），共 11 套；`colors_light` 使每套皮肤自带浅色版配色（缺省两级回退框架灰阶），旧 6 套皮肤浅色版补齐，存量安装自动回填缺失键（不覆盖用户编辑）
+- **皮肤/主题选中态持久化**：皮肤选中写入 `current_skin`（与 `theme_mode` 同风格），重启自动恢复上次皮肤；深浅主题模式沿用既有 `theme_mode` 持久化
+- **全屏播放器视觉统一**：背景栈与标准模式完全一致（皮肤面板图 + accent 光晕 + 三段底色渐变，切换无色差）；顶部控制按钮/皮肤弹层去除黑色遮罩改主题自适应；底部控制栏黑色渐变带改为底色淡入；皮肤切换色点直接取各皮肤真实 accent 主色；全屏歌词配色与标准模式对齐（当前行已唱部分走 accent、未唱部分接用户歌词颜色设置）
+
+#### 修复的问题
+
+- **播放列表持久化原子写**：`playlists.json` 改为 tmp + rename 原子写，连续增删/拖动排序下意外退出不再损坏列表文件
+- **FLAC 时长 / 播放列表启动加载** 等此前版本遗留问题修复（详见各阶段提交）
+- **点击播放闪退（0xC0000005）**：任务栏 `ITaskbarList3` 重建包装无 AddRef、Drop 触发 Release 将引用计数减至 0，二次调用走已释放 vtable；改为 `ManuallyDrop` 永不 Release（与启动时故意泄漏一次引用的设计自洽）
+- **启动白屏**：viz store 在 zustand creator 内 return 前调用 `get()` 导致模块加载崩溃；重构为模块级同步 + `onRehydrateStorage` 恢复钩子，附回归测试
+- **桌面歌词窗口位置/大小重启失效**：几何持久化从 WebView2 localStorage（位于 TEMP、易被清理且异常退出不落盘）迁移到 `desktop_lyrics_settings.json`，新增 `geometry_horizontal`/`geometry_vertical` 字段（旧配置无缝兼容）
+- **迷你模式歌词颜色不随皮肤**：`MiniMode.module.css` 硬编码默认紫改为皮肤变量（歌词正文走 `--text-primary`、封面碟走 `--accent-light` 等）
+- **CSS Module 硬编码颜色清理**：均衡器/标签编辑器/属性对话框/Toast/删除按钮/歌词偏移徽章等 12 处统一走语义变量；皮肤引擎新增 `--color-warning-rgb`（深浅两块）
+- **lofty 日志刷屏**：`MPEG: Using bitrate to estimate duration` WARN 过滤为仅 error 级别可见
+
+#### 工程与维护
+
+- 新增 IPC 命令类型（`EqProfile` / `HistoryEntry` / `CueTrack` 等）统一落入 `tt-common` 契约层；`PlayerStateEvent` 新增 `balance` / `offsetMs` / `scope` 可选字段（旧前端缺省安全）
+- 锁顺序铁律固化：player → playlist → library → history（播放历史结算在释放 player 锁之后进行）
+- README 命令 API 参考补全全部新增命令与事件
+- `package.json` 增加 `engines: node >=18`（Vite/Tauri v2 硬性要求，旧 Node 会报 `||=` 语法错误）
+- 均衡器界面文案中文化（预设名/前置增益标签），逻辑键名保持英文不变
+
+#### 重大变更
+
+- `player-state-update` payload 扩展 `balance` / `scope` 字段，`lyrics` 子对象扩展 `offsetMs`（均为可选，pre-0.5 后端缺省安全）
+- `playlists.json` 条目新增可选 `cue` 字段（旧文件缺省 `None` 向后兼容）
+- 安装器新增音频文件关联（NSIS HKCU）；开发模式下请勿测试关联（会指向调试 exe）
+- 歌词用户偏移为会话级设置（换歌归零，与原版行为一致）；按曲目记忆偏移待后续版本
+
+---
 
 ### v0.4.0
 

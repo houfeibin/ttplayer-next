@@ -14,13 +14,6 @@ import {
 import { logWarn } from '@/utils/logger';
 import styles from './SkinSelector.module.css';
 
-const SKIN_COLORS: Record<string, string> = {
-  default: '#7c3aed',
-  'ttplayer-blue': '#4a8db7',
-  green: '#22c55e',
-  rose: '#e11d48',
-};
-
 const THEME_OPTIONS = [
   { value: 'dark', icon: 'themeDark' as const, label: '深色' },
   { value: 'light', icon: 'themeLight' as const, label: '浅色' },
@@ -153,7 +146,7 @@ export default function SkinSelector() {
           const isActive = skin.id === currentSkinId;
           const isSwitching = switching === skin.id;
           const isDeleting = deleting === skin.id;
-          const accentColor = SKIN_COLORS[skin.id] || '#888';
+          const accentColor = skin.accent || 'var(--accent, #7c3aed)';
           const canDelete = skin.id !== 'default';
 
           return (

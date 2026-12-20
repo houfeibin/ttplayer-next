@@ -19,7 +19,7 @@
   animation: slideIn 0.18s ease;
   cursor: pointer;
   pointer-events: auto;
-  color: #fff;
+  color: var(--text-on-accent, #fff);
 }
 
 .success {

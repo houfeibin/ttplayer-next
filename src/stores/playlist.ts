@@ -131,7 +131,7 @@ export const usePlaylistStore = create<PlaylistStore>((set, get) => ({
       const items = (pl?.items ?? []).map((it) => ({
         path: it.path,
         format: it.format,
-        name: pathToName(it.path),
+        name: it.name ?? pathToName(it.path),
       }));
       const { items: unique, currentIndex: ci } = dedupeItems(items, pl?.currentIndex ?? -1);
       set({

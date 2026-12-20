@@ -19,7 +19,7 @@ pub struct FileProperties {
     pub sample_rate: Option<u32>,
     pub channels: Option<u16>,
     pub bit_depth: Option<u16>,
-    pub bitrate: Option<u32>,       // kbps
+    pub bitrate: Option<u32>, // kbps
     pub duration_ms: Option<u64>,
     pub duration_str: Option<String>,
 
@@ -85,7 +85,8 @@ pub async fn file_get_properties(path: String) -> Result<FileProperties, String>
     // File info
     let meta = std::fs::metadata(p).map_err(|e| e.to_string())?;
     let file_size = meta.len();
-    let ext = p.extension()
+    let ext = p
+        .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_lowercase();
@@ -112,7 +113,8 @@ pub async fn file_get_properties(path: String) -> Result<FileProperties, String>
         };
 
     let props = FileProperties {
-        file_name: p.file_name()
+        file_name: p
+            .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("")
             .to_string(),
@@ -129,15 +131,54 @@ pub async fn file_get_properties(path: String) -> Result<FileProperties, String>
         duration_ms,
         duration_str: duration_ms.map(format_duration),
 
-        title: tags.as_ref().and_then(|t| if t.title.is_empty() { None } else { Some(t.title.clone()) }),
-        artist: tags.as_ref().and_then(|t| if t.artist.is_empty() { None } else { Some(t.artist.clone()) }),
-        album: tags.as_ref().and_then(|t| if t.album.is_empty() { None } else { Some(t.album.clone()) }),
-        album_artist: tags.as_ref().and_then(|t| if t.album_artist.is_empty() { None } else { Some(t.album_artist.clone()) }),
+        title: tags.as_ref().and_then(|t| {
+            if t.title.is_empty() {
+                None
+            } else {
+                Some(t.title.clone())
+            }
+        }),
+        artist: tags.as_ref().and_then(|t| {
+            if t.artist.is_empty() {
+                None
+            } else {
+                Some(t.artist.clone())
+            }
+        }),
+        album: tags.as_ref().and_then(|t| {
+            if t.album.is_empty() {
+                None
+            } else {
+                Some(t.album.clone())
+            }
+        }),
+        album_artist: tags.as_ref().and_then(|t| {
+            if t.album_artist.is_empty() {
+                None
+            } else {
+                Some(t.album_artist.clone())
+            }
+        }),
         year: tags.as_ref().and_then(|t| t.year),
         track: tags.as_ref().and_then(|t| t.track),
-        genre: tags.as_ref().and_then(|t| if t.genre.is_empty() { None } else { Some(t.genre.clone()) }),
-        comment: tags.as_ref().and_then(|t| if t.comment.is_empty() { None } else { Some(t.comment.clone()) }),
-        has_cover: tags.as_ref().map(|t| t.cover_art.is_some()).unwrap_or(false),
+        genre: tags.as_ref().and_then(|t| {
+            if t.genre.is_empty() {
+                None
+            } else {
+                Some(t.genre.clone())
+            }
+        }),
+        comment: tags.as_ref().and_then(|t| {
+            if t.comment.is_empty() {
+                None
+            } else {
+                Some(t.comment.clone())
+            }
+        }),
+        has_cover: tags
+            .as_ref()
+            .map(|t| t.cover_art.is_some())
+            .unwrap_or(false),
     };
 
     Ok(props)

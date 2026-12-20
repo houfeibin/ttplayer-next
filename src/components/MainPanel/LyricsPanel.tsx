@@ -8,7 +8,7 @@ import type { LrcLine, LyricSearchResult } from '@/utils/ipc';
 import { seek } from '@/utils/ipc';
 import { KaraokeLine } from './KaraokeLine';
 import styles from './LyricsPanel.module.css';
-import Spectrum from './Spectrum';
+import Visualization from './Visualization';
 
 interface LyricsPanelProps {
   /** 切换桌面歌词窗口开关（由 MainPanel 提升，迷你模式下保持活跃） */
@@ -34,6 +34,7 @@ export default function LyricsPanel({
   const fontFamily = useLyricsStore((s) => s.fontFamily);
   const textAlign = useLyricsStore((s) => s.textAlign);
   const addOffset = useLyricsStore((s) => s.addOffset);
+  const setOffset = useLyricsStore((s) => s.setOffset);
 
   const currentTitle = usePlayerStore((s) => s.metadata.title);
   const currentArtist = usePlayerStore((s) => s.metadata.artist);
@@ -97,12 +98,74 @@ export default function LyricsPanel({
     (e: React.WheelEvent) => {
       if (!hasLyrics) return;
       e.preventDefault();
-      addOffset(e.deltaY > 0 ? -500 : 500); // 0.5s per wheel tick
+      // 阶段 3.1: ±500ms per tick, Shift for fine ±100ms (原版手感)
+      const step = e.shiftKey ? 100 : 500;
+      addOffset(e.deltaY > 0 ? -step : step);
     },
     [hasLyrics, addOffset],
   );
 
+  // --- 拖动当前行调整时间轴（阶段 3.1） ---
+  // 按住当前高亮行上下拖动：每拖过一行高度，偏移按"本行到下一行的时长"折算。
+  // 向下拖 = 该行唱得更晚 = offset 减小；松开后若有位移则抑制随后的点击 seek。
+  const dragState = useRef<{
+    pointerId: number;
+    startY: number;
+    startOffset: number;
+    msPerRow: number;
+    rowHeight: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const handleLinePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, i: number) => {
+      if (i !== currentIndex || e.button !== 0) return;
+      const el = e.currentTarget;
+      const rowHeight = el.offsetHeight || 32;
+      // 折算系数：本行到下一行的时长（末行用上一行间隔，最少 1s）
+      let msPerRow = 3000;
+      if (lines[i + 1]) msPerRow = Math.max(1000, lines[i + 1].timeMs - lines[i].timeMs);
+      else if (i > 0 && lines[i - 1])
+        msPerRow = Math.max(1000, lines[i].timeMs - lines[i - 1].timeMs);
+      dragState.current = {
+        pointerId: e.pointerId,
+        startY: e.clientY,
+        startOffset: offset,
+        msPerRow,
+        rowHeight,
+        moved: false,
+      };
+      el.setPointerCapture(e.pointerId);
+    },
+    [currentIndex, offset, lines],
+  );
+
+  const handleLinePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const d = dragState.current;
+      if (!d || d.pointerId !== e.pointerId) return;
+      const dy = e.clientY - d.startY;
+      if (!d.moved && Math.abs(dy) < 4) return;
+      d.moved = true;
+      const newOffset = Math.round(d.startOffset - (dy / d.rowHeight) * d.msPerRow);
+      if (newOffset !== offset) setOffset(newOffset);
+    },
+    [offset, setOffset],
+  );
+
+  const handleLinePointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragState.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    dragState.current = null;
+    if (d.moved) suppressClickRef.current = true;
+  }, []);
+
   const handleLineClick = useCallback((timeMs: number) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
     void seek(timeMs);
   }, []);
 
@@ -120,7 +183,7 @@ export default function LyricsPanel({
     return (
       <div className={styles.section} style={panelStyle}>
         <div className={styles.spectrumBg}>
-          <Spectrum />
+          <Visualization />
         </div>
         <Header
           title="歌词"
@@ -129,7 +192,9 @@ export default function LyricsPanel({
           onDesktopToggle={toggleDesktopLyrics}
         />
         <div className={styles.empty}>
-          <span className={styles.emptyIcon}><Icon name="music" size={40} /></span>
+          <span className={styles.emptyIcon}>
+            <Icon name="music" size={40} />
+          </span>
           <span className={styles.emptyText}>暂无歌词</span>
           <span className={styles.emptyHint}>将 .lrc 文件放在音频同目录下，或在线搜索</span>
         </div>
@@ -142,7 +207,7 @@ export default function LyricsPanel({
     return (
       <div className={styles.section} style={panelStyle}>
         <div className={styles.spectrumBg}>
-          <Spectrum />
+          <Visualization />
         </div>
         <div className={styles.header}>
           <span className={styles.headerTitle}>
@@ -196,16 +261,21 @@ export default function LyricsPanel({
   return (
     <div className={styles.section} onWheel={handleWheel} style={panelStyle}>
       <div className={styles.spectrumBg}>
-        <Spectrum />
+        <Visualization />
       </div>
       <div className={styles.header}>
         <span className={styles.headerTitle}>歌词</span>
         <div className={styles.actions}>
           {offset !== 0 && (
-            <span className={styles.offsetBadge}>
+            <button
+              type="button"
+              className={styles.offsetBadge}
+              onClick={() => setOffset(0)}
+              title="歌词偏移中，点击归零"
+            >
               偏移: {offset > 0 ? '+' : ''}
               {(offset / 1000).toFixed(1)}s
-            </span>
+            </button>
           )}
           <button className={styles.btn} onClick={() => setShowSearch(true)} title="在线搜索歌词">
             <Icon name="search" size={13} />
@@ -231,6 +301,12 @@ export default function LyricsPanel({
               }}
               className={`${styles.line} ${isActive ? styles.active : ''} ${isPast ? styles.past : ''}`}
               onClick={() => handleLineClick(line.timeMs)}
+              onPointerDown={(e) => handleLinePointerDown(e, i)}
+              onPointerMove={handleLinePointerMove}
+              onPointerUp={handleLinePointerEnd}
+              onPointerCancel={handleLinePointerEnd}
+              style={isActive ? { cursor: 'grab' } : undefined}
+              title={isActive ? '拖动调整歌词时间轴；滚轮 ±0.5s（Shift ±0.1s）' : undefined}
             >
               {isActive ? (
                 <KaraokeLine line={line} />

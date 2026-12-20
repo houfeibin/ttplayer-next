@@ -426,3 +426,56 @@
 .addServerBtn:not(:disabled):hover {
   opacity: 0.9;
 }
+
+/* ――― 播放历史（阶段 4.2） ――― */
+
+.historyList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.historyItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(60px, 0.5fr) 80px 110px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.historyItem:nth-child(odd) {
+  background: var(--bg-secondary, rgba(128, 128, 128, 0.06));
+}
+
+.historyTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historyIcon {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--text-secondary);
+}
+
+.historyArtist {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historyMeta {
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-align: right;
+}

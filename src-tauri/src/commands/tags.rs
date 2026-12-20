@@ -1,6 +1,6 @@
+use crate::state::AppState;
 use std::collections::HashMap;
 use tauri::State;
-use crate::state::AppState;
 
 /// Get metadata for a file
 #[tauri::command]
@@ -8,8 +8,7 @@ pub async fn tags_read(
     _state: State<'_, AppState>,
     path: String,
 ) -> Result<serde_json::Value, String> {
-    let metadata = tt_tags::read(std::path::Path::new(&path))
-        .map_err(|e| e.to_string())?;
+    let metadata = tt_tags::read(std::path::Path::new(&path)).map_err(|e| e.to_string())?;
     serde_json::to_value(&metadata).map_err(|e| e.to_string())
 }
 
@@ -25,11 +24,13 @@ pub async fn tags_write(
     path: String,
     updates: HashMap<String, String>,
 ) -> Result<(), String> {
-    tt_tags::write(std::path::Path::new(&path), &updates)
-        .map_err(|e| e.to_string())?;
+    tt_tags::write(std::path::Path::new(&path), &updates).map_err(|e| e.to_string())?;
     // Refresh the player's in-memory metadata cache if this file is the
     // current track. Spawns a blocking task internally (tag parsing ~50ms),
     // so this returns immediately without blocking the command thread.
-    state.player.lock().refresh_metadata_if_current(std::path::Path::new(&path));
+    state
+        .player
+        .lock()
+        .refresh_metadata_if_current(std::path::Path::new(&path));
     Ok(())
 }

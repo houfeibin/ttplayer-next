@@ -9,7 +9,9 @@
 /// The buffer is designed to be cheaply cloneable (Arc internals) and used
 /// across two threads (current decode thread reads, next decode thread writes).
 use crate::buffer::AudioBuffer;
-use rubato::{Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction};
+use rubato::{
+    Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction,
+};
 use std::sync::mpsc;
 
 /// Default crossfade duration: 3 seconds (in samples @ sample_rate, channels)
@@ -68,7 +70,12 @@ impl CrossfadeResampler {
     /// Build a converter. Returns `Ok(None)` when no conversion is needed
     /// (rates AND channels already match), so the caller can take the cheap
     /// passthrough path.
-    pub fn new(src_rate: u32, src_channels: u16, dst_rate: u32, dst_channels: u16) -> anyhow::Result<Option<Self>> {
+    pub fn new(
+        src_rate: u32,
+        src_channels: u16,
+        dst_rate: u32,
+        dst_channels: u16,
+    ) -> anyhow::Result<Option<Self>> {
         if src_rate == dst_rate && src_channels == dst_channels {
             return Ok(None);
         }
@@ -87,7 +94,9 @@ impl CrossfadeResampler {
             src_channels,
             dst_channels,
             resampler: Some(resampler),
-            in_planar: (0..dst_channels).map(|_| Vec::with_capacity(1024)).collect(),
+            in_planar: (0..dst_channels)
+                .map(|_| Vec::with_capacity(1024))
+                .collect(),
             out_buf: std::collections::VecDeque::with_capacity(4096),
         }))
     }
@@ -131,7 +140,9 @@ impl CrossfadeResampler {
             }
             // rubato takes `&[Vec<f32>]` (planar). We hand it the first `need`
             // frames of each lane and drop them afterwards.
-            let chunk: Vec<Vec<f32>> = self.in_planar.iter()
+            let chunk: Vec<Vec<f32>> = self
+                .in_planar
+                .iter()
                 .map(|lane| lane[..need].to_vec())
                 .collect();
             for lane in &mut self.in_planar {
@@ -282,11 +293,7 @@ pub fn mix_crossfade(
 /// Check whether we're within the crossfade window of the end of track.
 ///
 /// Returns `true` if `remaining_ms <= crossfade_duration_ms`.
-pub fn in_crossfade_window(
-    position_ms: u64,
-    duration_ms: u64,
-    crossfade_ms: u64,
-) -> bool {
+pub fn in_crossfade_window(position_ms: u64, duration_ms: u64, crossfade_ms: u64) -> bool {
     if duration_ms == 0 || crossfade_ms == 0 {
         return false;
     }
@@ -416,11 +423,7 @@ impl CrossfadeMixer {
     /// in that case silence is faded in so the current track still fades out.
     ///
     /// Returns the interleaved mixed samples, length-aligned to `current`.
-    pub fn mix(
-        &mut self,
-        current: Vec<f32>,
-        next: Option<CrossfadeChunk>,
-    ) -> Vec<f32> {
+    pub fn mix(&mut self, current: Vec<f32>, next: Option<CrossfadeChunk>) -> Vec<f32> {
         let progress = self.progress();
         let fade_out = cosine_ramp_down(progress);
         let fade_in = cosine_ramp_up(progress);

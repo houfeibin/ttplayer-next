@@ -19,7 +19,11 @@ fn register(
     }) {
         Ok(()) => {}
         Err(e) => {
-            tracing::warn!("Failed to register hotkey {} (likely already held by another process): {}", label, e);
+            tracing::warn!(
+                "Failed to register hotkey {} (likely already held by another process): {}",
+                label,
+                e
+            );
         }
     }
 }
@@ -31,7 +35,9 @@ pub fn setup_hotkeys(app: &AppHandle) -> anyhow::Result<()> {
         app,
         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyP),
         "Ctrl+Alt+P",
-        |app| { let _ = app.emit("global-hotkey", "play_pause"); },
+        |app| {
+            let _ = app.emit("global-hotkey", "play_pause");
+        },
     );
 
     // Next: Ctrl+Alt+Right
@@ -39,7 +45,9 @@ pub fn setup_hotkeys(app: &AppHandle) -> anyhow::Result<()> {
         app,
         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowRight),
         "Ctrl+Alt+Right",
-        |app| { let _ = app.emit("global-hotkey", "next"); },
+        |app| {
+            let _ = app.emit("global-hotkey", "next");
+        },
     );
 
     // Prev: Ctrl+Alt+Left
@@ -47,7 +55,9 @@ pub fn setup_hotkeys(app: &AppHandle) -> anyhow::Result<()> {
         app,
         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowLeft),
         "Ctrl+Alt+Left",
-        |app| { let _ = app.emit("global-hotkey", "prev"); },
+        |app| {
+            let _ = app.emit("global-hotkey", "prev");
+        },
     );
 
     // Stop: Ctrl+Alt+S
@@ -55,7 +65,9 @@ pub fn setup_hotkeys(app: &AppHandle) -> anyhow::Result<()> {
         app,
         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyS),
         "Ctrl+Alt+S",
-        |app| { let _ = app.emit("global-hotkey", "stop"); },
+        |app| {
+            let _ = app.emit("global-hotkey", "stop");
+        },
     );
 
     // Volume Up: Ctrl+Alt+Up
@@ -63,7 +75,9 @@ pub fn setup_hotkeys(app: &AppHandle) -> anyhow::Result<()> {
         app,
         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowUp),
         "Ctrl+Alt+Up",
-        |app| { let _ = app.emit("global-hotkey", "volume_up"); },
+        |app| {
+            let _ = app.emit("global-hotkey", "volume_up");
+        },
     );
 
     // Volume Down: Ctrl+Alt+Down
@@ -71,7 +85,9 @@ pub fn setup_hotkeys(app: &AppHandle) -> anyhow::Result<()> {
         app,
         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::ArrowDown),
         "Ctrl+Alt+Down",
-        |app| { let _ = app.emit("global-hotkey", "volume_down"); },
+        |app| {
+            let _ = app.emit("global-hotkey", "volume_down");
+        },
     );
 
     tracing::info!("Global hotkeys registration attempted: Ctrl+Alt+P/Left/Right/S/Up/Down");

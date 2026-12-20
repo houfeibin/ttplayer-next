@@ -4,6 +4,10 @@ import type { PlayMode } from '@/stores/playlist';
 export interface PlaylistItem {
   path: string;
   format: string;
+  /** Display name — set for CUE sub-tracks (sheet TITLE). Absent otherwise. */
+  name?: string | null;
+  /** Sub-track duration hint (CUE); absent for plain items with unknown length. */
+  durationMs?: number | null;
 }
 
 export interface PlaylistData {

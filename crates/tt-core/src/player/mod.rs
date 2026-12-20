@@ -1,12 +1,12 @@
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
-use std::sync::Arc;
 use parking_lot::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use tokio::task;
 
-use crate::dsp::crossfade::{CrossfadeReceiver, CROSSFADE_DURATION_MS};
-use crate::dsp::spectrum::SpectrumFrame;
 use crate::dsp::DspChain;
+use crate::dsp::crossfade::{CROSSFADE_DURATION_MS, CrossfadeReceiver};
+use crate::dsp::spectrum::SpectrumFrame;
 use crate::output::{AtomicVolume, PlaybackRing};
 use tt_common::{PlaybackError, PlaybackState, SongMetadata};
 
@@ -66,6 +66,13 @@ pub struct AudioPipeline {
     /// Shared with bg thread -?bg writes, pipeline reads
     pub(crate) ring_slot: SharedRing,
     pub(crate) output_slot: SharedOutput,
+    /// Requested output device name ("" = system default). Read by the
+    /// decode thread when creating the output and by hot-switching (阶段 2.1).
+    pub(crate) output_device_name: Arc<Mutex<String>>,
+    /// CUE sub-track span `(start_ms, end_ms)` when the current/next track was
+    /// expanded from a cue sheet (阶段 2.4). `None` = whole-file playback.
+    /// The decode thread uses it to cap `duration_ms` and stop at the boundary.
+    pub(crate) cue_span: Arc<Mutex<Option<(u64, u64)>>>,
 
     // ――-?Crossfade state ――-?
     pub(crate) crossfade_enabled: Arc<AtomicBool>,
@@ -93,6 +100,8 @@ impl AudioPipeline {
             dsp_chain: Arc::new(Mutex::new(DspChain::new(44100))),
             ring_slot: Arc::new(Mutex::new(None)),
             output_slot: Arc::new(Mutex::new(None)),
+            output_device_name: Arc::new(Mutex::new(String::new())),
+            cue_span: Arc::new(Mutex::new(None)),
             crossfade_enabled: Arc::new(AtomicBool::new(true)),
             crossfade_ms: Arc::new(AtomicU64::new(CROSSFADE_DURATION_MS)),
             crossfade_pending: Arc::new(AtomicBool::new(false)),
@@ -106,8 +115,12 @@ impl AudioPipeline {
         *self.next_provider.lock() = Some(provider);
     }
 
-    pub fn set_volume(&self, volume: f32) { self.volume.set(volume); }
-    pub fn volume(&self) -> f32 { self.volume.get() }
+    pub fn set_volume(&self, volume: f32) {
+        self.volume.set(volume);
+    }
+    pub fn volume(&self) -> f32 {
+        self.volume.get()
+    }
 
     pub fn state(&self) -> PlaybackState {
         code_to_state(self.state.load(Ordering::Relaxed))
@@ -126,10 +139,13 @@ impl AudioPipeline {
     pub fn set_error(&self, error: PlaybackError) {
         tracing::error!(
             "PLAYBACK ERROR: kind={:?} track={:?} msg={}",
-            error.kind, error.track_path, error.message,
+            error.kind,
+            error.track_path,
+            error.message,
         );
         *self.last_error.lock() = Some(error);
-        self.state.store(state_to_code(PlaybackState::Error), Ordering::Relaxed);
+        self.state
+            .store(state_to_code(PlaybackState::Error), Ordering::Relaxed);
     }
 
     /// Clear any stored playback error. Called when a new track starts so the
@@ -138,16 +154,28 @@ impl AudioPipeline {
         *self.last_error.lock() = None;
     }
     pub fn position_ms(&self) -> u64 {
-        self.ring_slot.lock().as_ref().map(|r| r.position_ms()).unwrap_or(0)
+        self.ring_slot
+            .lock()
+            .as_ref()
+            .map(|r| r.position_ms())
+            .unwrap_or(0)
     }
     pub fn duration_ms(&self) -> u64 {
         *self.file_duration_ms.lock()
     }
     pub fn sample_rate(&self) -> u32 {
-        self.ring_slot.lock().as_ref().map(|r| r.sample_rate).unwrap_or(44100)
+        self.ring_slot
+            .lock()
+            .as_ref()
+            .map(|r| r.sample_rate)
+            .unwrap_or(44100)
     }
     pub fn channels(&self) -> u16 {
-        self.ring_slot.lock().as_ref().map(|r| r.channels).unwrap_or(2)
+        self.ring_slot
+            .lock()
+            .as_ref()
+            .map(|r| r.channels)
+            .unwrap_or(2)
     }
     pub fn current_file(&self) -> Option<PathBuf> {
         self.current_file.lock().clone()
@@ -209,6 +237,86 @@ impl AudioPipeline {
         self.output_slot.lock().as_ref()?.spectrum.lock().clone()
     }
 
+    /// 示波器 PCM tap (阶段 4.4)：返回当前输出的 tap 句柄（暂停/停止后
+    /// output 已销毁 → None，与频谱行为一致）。
+    pub fn scope(&self) -> Option<Arc<crate::dsp::scope::ScopeTap>> {
+        self.output_slot.lock().as_ref().map(|o| o.scope.clone())
+    }
+
+    // ――-?Balance bridge (阶段 2.2) ――-?
+    pub fn set_balance(&self, pan: f32) {
+        if let Some(v) = self.dsp_chain.lock().volume_processor() {
+            v.set_pan(pan);
+        }
+    }
+
+    pub fn balance(&self) -> f32 {
+        self.dsp_chain
+            .lock()
+            .volume_processor()
+            .map(|v| v.pan())
+            .unwrap_or(0.0)
+    }
+
+    // ――-?Output device bridge (阶段 2.1) ――-?
+    /// Names of all available output devices.
+    pub fn list_output_devices() -> Vec<String> {
+        crate::output::AudioOutput::list_devices()
+    }
+
+    /// Request a switch to the named output device ("" = system default).
+    ///
+    /// While playing, the existing output is faded out and rebuilt on the new
+    /// device **reusing the same ring buffer**, so playback continues
+    /// seamlessly (position, volume and DSP state are untouched). While
+    /// paused/stopped the name is stored and used on the next start.
+    pub fn set_output_device(&self, name: &str) -> anyhow::Result<()> {
+        *self.output_device_name.lock() = name.to_string();
+        tracing::info!("output device requested: {:?}", name);
+
+        let playing = self.state.load(Ordering::Relaxed) == state_to_code(PlaybackState::Playing);
+        if !playing {
+            return Ok(());
+        }
+        let ring = self.ring_slot.lock().clone();
+        let Some(ring) = ring else { return Ok(()) };
+
+        // Fade out the old device, then swap without dropping the ring.
+        if let Some(ref out) = *self.output_slot.lock() {
+            out.fade_to(0.0, 10);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+        if let Some(ref mut old) = *self.output_slot.lock() {
+            old.stop();
+        }
+        let new_out = crate::output::AudioOutput::start_on_device(ring, Some(name))?;
+        new_out.snap_fade(0.0);
+        new_out.fade_to(1.0, 15);
+        *self.output_slot.lock() = Some(new_out);
+        tracing::info!("output device switched to {:?}", name);
+        Ok(())
+    }
+
+    /// Name of the device the current output is bound to ("" = system default
+    /// or no active output).
+    pub fn active_output_device(&self) -> String {
+        self.output_slot
+            .lock()
+            .as_ref()
+            .map(|o| o.device_name())
+            .unwrap_or_default()
+    }
+
+    /// Take the pending output-device error flag (stream error since last
+    /// call). The app layer polls this to fall back to the default device.
+    pub fn take_output_error(&self) -> bool {
+        self.output_slot
+            .lock()
+            .as_ref()
+            .map(|o| o.take_output_error())
+            .unwrap_or(false)
+    }
+
     // ――-?Crossfade bridge ――-?
     /// Whether the decode thread has signaled that crossfade should start
     pub fn crossfade_is_pending(&self) -> bool {
@@ -244,7 +352,8 @@ impl AudioPipeline {
 
     /// Whether a fade is currently in progress
     pub fn fading(&self) -> bool {
-        self.dsp_chain.lock()
+        self.dsp_chain
+            .lock()
             .fade_processor()
             .map(|f| f.fading())
             .unwrap_or(false)
@@ -258,7 +367,8 @@ impl AudioPipeline {
     }
 
     pub fn surround_width(&self) -> u8 {
-        self.dsp_chain.lock()
+        self.dsp_chain
+            .lock()
             .surround_processor()
             .map(|s| s.width())
             .unwrap_or(0)
@@ -283,7 +393,11 @@ impl AudioPipeline {
     }
 
     pub fn eq_preamp(&self) -> f64 {
-        self.dsp_chain.lock().equalizer().map(|eq| eq.preamp()).unwrap_or(0.0)
+        self.dsp_chain
+            .lock()
+            .equalizer()
+            .map(|eq| eq.preamp())
+            .unwrap_or(0.0)
     }
 
     pub fn set_eq_preamp(&self, gain_db: f64) {

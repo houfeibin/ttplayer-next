@@ -23,6 +23,26 @@
     "spectrum_bottom": "#1a3347",
     "spectrum_peak": "#88aacb"
   },
+  "colors_light": {
+    "bg_primary": "#f3f6f9",
+    "bg_secondary": "#e7edf2",
+    "bg_tertiary": "#dbe4ec",
+    "text_primary": "#1a2530",
+    "text_secondary": "#5e7c92",
+    "highlight": "#1a2530",
+    "accent": "#367ba0",
+    "accent_hover": "#4a8db7",
+    "accent_light": "#275e7d",
+    "progress_fill": "#367ba0",
+    "progress_bg": "#dbe4ec",
+    "border_color": "#c6d3de",
+    "panel_bg": "#f3f6f9",
+    "button_bg": "#e4ebf1",
+    "button_hover": "#d8e2ea",
+    "spectrum_top": "#367ba0",
+    "spectrum_bottom": "#1f4a63",
+    "spectrum_peak": "#4a8db7"
+  },
   "layout": {
     "player_width": 327,
     "player_height": 186,

@@ -8,9 +8,9 @@
 use std::fs;
 use std::path::Path;
 
-use oxideav_ac3::{syncinfo, decoder};
-use oxideav_core::{CodecId, CodecParameters, Packet, TimeBase, Frame};
+use oxideav_ac3::{decoder, syncinfo};
 use oxideav_core::packet::PacketFlags;
+use oxideav_core::{CodecId, CodecParameters, Frame, Packet, TimeBase};
 
 use crate::buffer::AudioBuffer;
 use crate::codecs::{AudioDecoder, DecoderInstance, ProbeResult};

@@ -1,0 +1,58 @@
+{
+  "name": "奶油蜜桃",
+  "version": "1.0",
+  "author": "TTPlayer",
+  "description": "暖粉奶油轻快主题，深色可可底为基线，奶油昼版为配套浅色",
+  "colors": {
+    "bg_primary": "#1f1412",
+    "bg_secondary": "#2c1c18",
+    "bg_tertiary": "#3a2822",
+    "text_primary": "#ffe9dd",
+    "text_secondary": "#d4a08c",
+    "highlight": "#ffd6a5",
+    "accent": "#f4879f",
+    "accent_hover": "#f8a6bc",
+    "accent_light": "#fdd3de",
+    "progress_fill": "#f4879f",
+    "progress_bg": "#2c1c18",
+    "border_color": "#463028",
+    "panel_bg": "#1f1412",
+    "button_bg": "#2c1c18",
+    "button_hover": "#3a2822",
+    "spectrum_top": "#f4879f",
+    "spectrum_bottom": "#c2546e",
+    "spectrum_peak": "#fdd3de"
+  },
+  "colors_light": {
+    "bg_primary": "#fdf6f0",
+    "bg_secondary": "#f7ebe2",
+    "bg_tertiary": "#efdfd3",
+    "text_primary": "#3a2620",
+    "text_secondary": "#96685a",
+    "highlight": "#c98a3d",
+    "accent": "#d9647f",
+    "accent_hover": "#e57a93",
+    "accent_light": "#f0b7c4",
+    "progress_fill": "#d9647f",
+    "progress_bg": "#efdfd3",
+    "border_color": "#e0cfc0",
+    "panel_bg": "#fdf6f0",
+    "button_bg": "#f5e9df",
+    "button_hover": "#eddccc",
+    "spectrum_top": "#d9647f",
+    "spectrum_bottom": "#a33d55",
+    "spectrum_peak": "#f0b7c4"
+  },
+  "layout": {
+    "player_width": 327,
+    "player_height": 186,
+    "border_radius": 12
+  },
+  "fonts": {
+    "title": "Nunito, 'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "body": "Nunito, 'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "mono": "'JetBrains Mono', Consolas, monospace"
+  },
+  "backgrounds": {},
+  "images": {}
+}

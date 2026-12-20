@@ -1,3 +1,4 @@
+use super::AudioProcessor;
 /// Fade in/out processor with optional crossfade support.
 ///
 /// Operates on interleaved f32 samples in the AudioBuffer.
@@ -8,7 +9,6 @@
 ///   Playing → FadeOut(frames) → Off
 ///   Crossfade: overlap two AudioBuffers with complementary ramps
 use crate::buffer::AudioBuffer;
-use super::AudioProcessor;
 
 // ── timing constants (samples @ 44100 Hz) ───────────────────
 
@@ -40,13 +40,22 @@ pub struct FadeState {
 }
 
 impl FadeState {
-    pub fn is_active(&self) -> bool { self.kind != FadeKind::Off }
-    pub fn progress(&self) -> f32 {
-        if self.total == 0 { 1.0 }
-        else { (self.elapsed as f32 / self.total as f32).clamp(0.0, 1.0) }
+    pub fn is_active(&self) -> bool {
+        self.kind != FadeKind::Off
     }
-    pub fn ramp_up(&self) -> f32 { cosine_ramp_up(self.progress()) }
-    pub fn ramp_down(&self) -> f32 { cosine_ramp_down(self.progress()) }
+    pub fn progress(&self) -> f32 {
+        if self.total == 0 {
+            1.0
+        } else {
+            (self.elapsed as f32 / self.total as f32).clamp(0.0, 1.0)
+        }
+    }
+    pub fn ramp_up(&self) -> f32 {
+        cosine_ramp_up(self.progress())
+    }
+    pub fn ramp_down(&self) -> f32 {
+        cosine_ramp_down(self.progress())
+    }
 }
 
 // ── cosine ramp helpers ─────────────────────────────────────
@@ -91,14 +100,22 @@ impl FadeProcessor {
     pub fn fade_in(&mut self, duration_ms: Option<u32>) {
         let ms = duration_ms.unwrap_or(50);
         let total = (self.sample_rate as u64 * ms as u64 / 1000) as usize * self.channels as usize;
-        self.state = Some(FadeState { kind: FadeKind::FadeIn, total, elapsed: 0 });
+        self.state = Some(FadeState {
+            kind: FadeKind::FadeIn,
+            total,
+            elapsed: 0,
+        });
     }
 
     /// Trigger fade-out (e.g. on stop/seek)
     pub fn fade_out(&mut self, duration_ms: Option<u32>) {
         let ms = duration_ms.unwrap_or(200);
         let total = (self.sample_rate as u64 * ms as u64 / 1000) as usize * self.channels as usize;
-        self.state = Some(FadeState { kind: FadeKind::FadeOut, total, elapsed: 0 });
+        self.state = Some(FadeState {
+            kind: FadeKind::FadeOut,
+            total,
+            elapsed: 0,
+        });
     }
 
     /// Whether a fade is currently in progress
@@ -113,8 +130,12 @@ impl FadeProcessor {
 }
 
 impl AudioProcessor for FadeProcessor {
-    fn name(&self) -> &'static str { "fade" }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
+    fn name(&self) -> &'static str {
+        "fade"
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
 
     fn process(&mut self, buffer: &mut AudioBuffer) -> anyhow::Result<()> {
         if !self.enabled {
@@ -122,8 +143,12 @@ impl AudioProcessor for FadeProcessor {
             self.state = None;
             return Ok(());
         }
-        let Some(ref mut state) = self.state else { return Ok(()); };
-        if !state.is_active() { return Ok(()); }
+        let Some(ref mut state) = self.state else {
+            return Ok(());
+        };
+        if !state.is_active() {
+            return Ok(());
+        }
 
         let total = state.total;
         let n_frames = buffer.frames;
@@ -133,7 +158,9 @@ impl AudioProcessor for FadeProcessor {
             FadeKind::FadeIn => {
                 for frame in 0..n_frames {
                     let sample_idx = state.elapsed + frame * n_channels;
-                    if sample_idx >= total { break; }
+                    if sample_idx >= total {
+                        break;
+                    }
                     let t = sample_idx as f32 / total as f32;
                     let gain = cosine_ramp_up(t);
                     for ch in 0..n_channels {
@@ -172,11 +199,19 @@ impl AudioProcessor for FadeProcessor {
         self.state = None;
     }
 
-    fn set_sample_rate(&mut self, rate: u32) { self.sample_rate = rate; }
-    fn set_channels(&mut self, ch: u16) { self.channels = ch; }
+    fn set_sample_rate(&mut self, rate: u32) {
+        self.sample_rate = rate;
+    }
+    fn set_channels(&mut self, ch: u16) {
+        self.channels = ch;
+    }
 
-    fn enabled(&self) -> bool { self.enabled }
-    fn set_enabled(&mut self, e: bool) { self.enabled = e; }
+    fn enabled(&self) -> bool {
+        self.enabled
+    }
+    fn set_enabled(&mut self, e: bool) {
+        self.enabled = e;
+    }
 }
 
 // ── crossfade utility (static, used externally) ─────────────
@@ -213,7 +248,10 @@ mod tests {
         assert_eq!(cosine_ramp_up(0.0), 0.0);
         assert!((cosine_ramp_up(1.0) - 1.0).abs() < 1e-6);
         assert!((cosine_ramp_down(0.0) - 1.0).abs() < 1e-6);
-        assert!((cosine_ramp_down(1.0) - 0.0).abs() < 1e-6, "f32 cos(π/2) is ~-4.4e-8");
+        assert!(
+            (cosine_ramp_down(1.0) - 0.0).abs() < 1e-6,
+            "f32 cos(π/2) is ~-4.4e-8"
+        );
 
         // At the midpoint: ramp_up = 1 - cos(π/4) ≈ 0.293, ramp_down = cos(π/4) ≈ 0.707.
         let up_mid = 1.0 - (std::f32::consts::PI * 0.25).cos();
@@ -300,7 +338,10 @@ mod tests {
         // At t=0.5 with both sources at unity, the ramps are complementary
         // (ramp_a + ramp_b = 1), so the mixed output is unity.
         crossfade_mix(&mut dst, &[1.0f32; 4], &[1.0f32; 4], 0.5);
-        assert!((dst[0] - 1.0).abs() < 1e-6, "complementary ramps must sum to 1");
+        assert!(
+            (dst[0] - 1.0).abs() < 1e-6,
+            "complementary ramps must sum to 1"
+        );
     }
 
     #[test]
@@ -318,7 +359,11 @@ mod tests {
             total: 0,
             elapsed: 0,
         };
-        assert_eq!(empty.progress(), 1.0, "zero-total state is fully progressed");
+        assert_eq!(
+            empty.progress(),
+            1.0,
+            "zero-total state is fully progressed"
+        );
         let over = FadeState {
             kind: FadeKind::FadeIn,
             total: 10,

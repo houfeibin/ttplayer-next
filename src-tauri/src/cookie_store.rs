@@ -85,7 +85,11 @@ fn read_legacy_file() -> HashMap<String, String> {
     match serde_json::from_str::<HashMap<String, String>>(&content) {
         Ok(m) => m,
         Err(e) => {
-            tracing::warn!("Failed to parse legacy cookies file {}: {}", path.display(), e);
+            tracing::warn!(
+                "Failed to parse legacy cookies file {}: {}",
+                path.display(),
+                e
+            );
             HashMap::new()
         }
     }
@@ -99,7 +103,11 @@ fn write_legacy_file(cookies: &HashMap<String, String>) {
     match serde_json::to_string_pretty(cookies) {
         Ok(json) => {
             if let Err(e) = std::fs::write(&path, json) {
-                tracing::warn!("Failed to write legacy cookies file {}: {}", path.display(), e);
+                tracing::warn!(
+                    "Failed to write legacy cookies file {}: {}",
+                    path.display(),
+                    e
+                );
             }
         }
         Err(e) => tracing::warn!("Failed to serialize legacy cookies: {}", e),
@@ -110,7 +118,11 @@ fn remove_legacy_file() {
     let path = legacy_path();
     if path.exists() {
         if let Err(e) = std::fs::remove_file(&path) {
-            tracing::warn!("Failed to remove legacy cookies file {}: {}", path.display(), e);
+            tracing::warn!(
+                "Failed to remove legacy cookies file {}: {}",
+                path.display(),
+                e
+            );
         }
     }
 }
@@ -205,8 +217,8 @@ pub fn save(cookies: &HashMap<String, String>) {
 mod tests {
     use super::*;
     use std::fs;
-    use std::sync::atomic::Ordering;
     use std::sync::Mutex;
+    use std::sync::atomic::Ordering;
 
     /// Tests mutate process-global state (`TTPLAYER_COOKIE_FILE` and
     /// `KEYRING_DISABLED`), so they must run serially to avoid clobbering each
@@ -218,10 +230,7 @@ mod tests {
     /// Always restores the env override and re-enables the keyring afterwards.
     fn with_temp_legacy(test: impl FnOnce(&PathBuf)) {
         let _guard = TEST_LOCK.lock().unwrap();
-        let dir = std::env::temp_dir().join(format!(
-            "ttplayer-cookie-test-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("ttplayer-cookie-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("lyrics_cookies.json");
         let _ = fs::remove_file(&path);
@@ -272,7 +281,10 @@ mod tests {
             write_legacy_file(&cookies);
 
             let loaded = load();
-            assert_eq!(loaded.get("netease").map(String::as_str), Some("N=fallback"));
+            assert_eq!(
+                loaded.get("netease").map(String::as_str),
+                Some("N=fallback")
+            );
             assert!(path.exists(), "fallback must keep the legacy file");
         });
     }
@@ -286,7 +298,10 @@ mod tests {
             save(&cookies);
 
             let loaded = read_legacy_file();
-            assert_eq!(loaded.get("qqmusic").map(String::as_str), Some("Q=fallback"));
+            assert_eq!(
+                loaded.get("qqmusic").map(String::as_str),
+                Some("Q=fallback")
+            );
             assert!(path.exists());
         });
     }

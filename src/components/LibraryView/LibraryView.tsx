@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/icon';
 import { useLibraryStore } from '@/stores/library';
@@ -34,6 +35,21 @@ export default function LibraryView({ onBack }: Props) {
       loadLibrary();
     }
   }, [library, loading, loadLibrary]);
+
+  // 阶段 4.3: 后端 watcher 增量扫描后有变化时自动刷新本地缓存。
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    listen('library-updated', () => {
+      loadLibrary();
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      unlisten?.();
+    };
+  }, [loadLibrary]);
 
   const hasLibrary = library !== null && (library.tracks.length > 0 || library.scannedRoot !== '');
   const isEmpty = !loading && !hasLibrary;

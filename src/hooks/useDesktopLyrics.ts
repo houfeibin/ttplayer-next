@@ -4,8 +4,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLyricsStore } from '@/stores/lyrics';
 import { toast } from '@/stores/toast';
-import { loadDirectionalGeometry } from '@/utils/geometry';
 import { logWarn } from '@/utils/logger';
+import type { LyricsGeometry } from '@/utils/ipc/desktopLyrics';
 
 interface DesktopLyricsApi {
   /** Toggle the desktop (always-on-top) lyrics window open/closed. */
@@ -254,15 +254,21 @@ export function useDesktopLyrics(): DesktopLyricsApi {
           void existing.destroy();
         });
       }
-      // 读取后端方向设置，按方向选择对应的持久化几何
+      // 读取后端方向设置与持久化几何（desktop_lyrics_settings.json，跨会话可靠；
+      // 曾用 localStorage，其数据目录在 TEMP 且异常退出不落盘，重启后几何丢失）
       let direction = 'horizontal';
+      let saved: LyricsGeometry | null = null;
       try {
-        const s = await invoke<{ direction: string }>('desktop_lyrics_get');
+        const s = await invoke<{
+          direction: string;
+          geometry_horizontal?: LyricsGeometry | null;
+          geometry_vertical?: LyricsGeometry | null;
+        }>('desktop_lyrics_get');
         direction = s.direction || 'horizontal';
+        saved = (direction === 'vertical' ? s.geometry_vertical : s.geometry_horizontal) ?? null;
       } catch {
-        /* 默认 horizontal */
+        /* 默认 horizontal + 居中 */
       }
-      const saved = loadDirectionalGeometry(direction === 'vertical' ? 'vertical' : 'horizontal');
       const win = new WebviewWindow('lyrics-desktop', {
         url: '/lyrics-desktop.html',
         title: 'TTPlayer 歌词',

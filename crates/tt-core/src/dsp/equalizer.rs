@@ -1,16 +1,15 @@
+use super::AudioProcessor;
 /// 10-band graphic equalizer with biquad IIR filters
 ///
 /// ISO standard center frequencies: 31, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz
 use crate::buffer::AudioBuffer;
 use crate::dsp::biquad::BiquadFilter;
-use super::AudioProcessor;
 
 const EQ_BAND_COUNT: usize = 10;
 
 /// ISO 10-band center frequencies
 pub const EQ_CENTER_FREQS: [f64; EQ_BAND_COUNT] = [
-    31.0, 62.0, 125.0, 250.0, 500.0,
-    1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
+    31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
 ];
 
 /// 10-band equalizer
@@ -80,16 +79,26 @@ impl Equalizer {
 }
 
 impl AudioProcessor for Equalizer {
-    fn name(&self) -> &'static str { "equalizer" }
+    fn name(&self) -> &'static str {
+        "equalizer"
+    }
 
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
 
-    fn enabled(&self) -> bool { self.enabled }
-    fn set_enabled(&mut self, en: bool) { self.enabled = en; }
+    fn enabled(&self) -> bool {
+        self.enabled
+    }
+    fn set_enabled(&mut self, en: bool) {
+        self.enabled = en;
+    }
 
     fn set_sample_rate(&mut self, rate: u32) {
         self.sample_rate = rate as f64;
-        for band in &mut self.bands { band.set_sample_rate(rate as f64); }
+        for band in &mut self.bands {
+            band.set_sample_rate(rate as f64);
+        }
     }
 
     fn set_channels(&mut self, channels: u16) {
@@ -97,7 +106,9 @@ impl AudioProcessor for Equalizer {
     }
 
     fn process(&mut self, buffer: &mut AudioBuffer) -> anyhow::Result<()> {
-        if !self.enabled { return Ok(()); }
+        if !self.enabled {
+            return Ok(());
+        }
 
         // Ensure state matches buffer channel count
         let ch = buffer.channels as usize;
@@ -238,10 +249,7 @@ mod tests {
         for (ci, ch) in buf.data.iter().enumerate() {
             for j in (2048..4096).step_by(8) {
                 let diff = (ch[j] - original.data[ci][j]).abs();
-                assert!(
-                    diff < 0.02,
-                    "flat EQ deviated at ch{ci} sample {j}: {diff}"
-                );
+                assert!(diff < 0.02, "flat EQ deviated at ch{ci} sample {j}: {diff}");
             }
         }
     }

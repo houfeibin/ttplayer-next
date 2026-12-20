@@ -1,7 +1,7 @@
-use std::sync::atomic::Ordering;
-use tauri::State;
 use crate::state::AppState;
 use crate::state::ThemeMode;
+use std::sync::atomic::Ordering;
+use tauri::State;
 
 /// Get the current theme mode: "light" | "dark" | "system"
 #[tauri::command]

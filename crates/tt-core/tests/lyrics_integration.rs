@@ -7,7 +7,7 @@
 use async_trait::async_trait;
 use tt_core::lyrics::crypto::qq_decrypt_verbatim;
 use tt_core::lyrics::lrc_convert::{qrc_to_enhanced_lrc, yrc_to_enhanced_lrc};
-use tt_core::lyrics::parser::{parse_lrc, LrcFile};
+use tt_core::lyrics::parser::{LrcFile, parse_lrc};
 use tt_core::lyrics::provider::{
     LyricSearchResult, LyricsProvider, LyricsProviderRegistry, NETEASE_SOURCE, QQMUSIC_SOURCE,
 };
@@ -58,11 +58,7 @@ impl LyricsProvider for MockProvider {
         Ok(self.search_results.clone())
     }
 
-    async fn fetch_lrc(
-        &self,
-        _id: &str,
-        cookie: &str,
-    ) -> anyhow::Result<Option<LrcFile>> {
+    async fn fetch_lrc(&self, _id: &str, cookie: &str) -> anyhow::Result<Option<LrcFile>> {
         // Only return lyrics if a non-empty cookie is provided — this lets
         // integration tests verify that the correct cookie was routed.
         if cookie.is_empty() {
@@ -152,7 +148,10 @@ async fn fetch_routes_correct_cookie_to_provider() {
 
     // Fetch from QQ Music — same.
     let result = reg.fetch(QQMUSIC_SOURCE, "1").await.unwrap();
-    assert!(result.is_some(), "QQ Music fetch should succeed with cookie");
+    assert!(
+        result.is_some(),
+        "QQ Music fetch should succeed with cookie"
+    );
 }
 
 #[tokio::test]

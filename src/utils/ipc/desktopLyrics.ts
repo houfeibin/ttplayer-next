@@ -11,6 +11,14 @@ export const DESKTOP_LYRICS_OPACITY_MIN = 0.1;
 export const DESKTOP_LYRICS_OPACITY_MAX = 1.0;
 export const DESKTOP_LYRICS_OPACITY_DEFAULT = 1.0;
 
+export interface LyricsGeometry {
+  /** 逻辑像素，x/y 相对虚拟屏幕主显示器原点 */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface DesktopLyricsSettings {
   font_size: number;
   locked: boolean;
@@ -26,6 +34,10 @@ export interface DesktopLyricsSettings {
   direction: string;
   /** 窗口不透明度（0.1~1.0） */
   opacity: number;
+  /** 横向模式窗口几何（后端 JSON 持久化；undefined = 未保存） */
+  geometry_horizontal?: LyricsGeometry;
+  /** 纵向模式窗口几何（后端 JSON 持久化；undefined = 未保存） */
+  geometry_vertical?: LyricsGeometry;
 }
 
 /** 读取桌面歌词设置。 */
@@ -53,6 +65,8 @@ export async function desktopLyricsSet(params: {
   line_count?: number;
   direction?: string;
   opacity?: number;
+  geometry_horizontal?: LyricsGeometry;
+  geometry_vertical?: LyricsGeometry;
 }): Promise<DesktopLyricsSettings> {
   return invoke('desktop_lyrics_set', {
     fontSize: params.font_size,
@@ -65,6 +79,8 @@ export async function desktopLyricsSet(params: {
     lineCount: params.line_count,
     direction: params.direction,
     opacity: params.opacity,
+    geometryHorizontal: params.geometry_horizontal,
+    geometryVertical: params.geometry_vertical,
   });
 }
 

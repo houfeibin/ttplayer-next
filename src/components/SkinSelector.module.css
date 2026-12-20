@@ -170,8 +170,8 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: rgba(233, 69, 96, 0.15);
-  color: #e94560;
+  background: rgba(var(--color-danger-rgb, 233, 69, 96), 0.15);
+  color: var(--color-danger, #e94560);
   font-size: 10px;
   display: flex;
   align-items: center;
@@ -189,7 +189,7 @@
 }
 
 .deleteBtn:hover {
-  background: #e94560;
+  background: var(--color-danger, #e94560);
   color: var(--text-on-accent, #fff);
   opacity: 1;
 }

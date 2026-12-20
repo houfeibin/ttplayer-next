@@ -49,7 +49,10 @@ export type IconKey =
   | 'playlist'
   | 'themeDark'
   | 'themeLight'
-  | 'themeSystem';
+  | 'themeSystem'
+  // 可视化（阶段 4.4）
+  | 'scope'
+  | 'eyeOff';
 
 /**
  * 图标的来源描述（支持多格式，方案 C）。
@@ -98,6 +101,8 @@ const DEFAULT_FALLBACK: Record<string, string> = {
   themeDark: '🌙',
   themeLight: '☀️',
   themeSystem: '💻',
+  scope: '📈',
+  eyeOff: '🚫',
 };
 
 /**

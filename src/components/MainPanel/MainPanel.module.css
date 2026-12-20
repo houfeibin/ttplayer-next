@@ -172,7 +172,7 @@
 }
 
 .titlebarCloseBtn:hover {
-  background: #e94560;
+  background: var(--color-danger, #e94560);
   color: var(--text-on-accent, #fff);
 }
 

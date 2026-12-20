@@ -16,9 +16,15 @@ const CHUNK_FRAMES: usize = 4410;
 pub struct ApeDecoderFactory;
 
 impl AudioDecoder for ApeDecoderFactory {
-    fn name(&self) -> &'static str { "ape-decoder" }
-    fn extensions(&self) -> &'static [&'static str] { &["ape"] }
-    fn priority(&self) -> u8 { 15 }
+    fn name(&self) -> &'static str {
+        "ape-decoder"
+    }
+    fn extensions(&self) -> &'static [&'static str] {
+        &["ape"]
+    }
+    fn priority(&self) -> u8 {
+        15
+    }
 
     fn probe(&self, magic: &[u8], extension: &str) -> ProbeResult {
         if extension != "ape" {
@@ -33,8 +39,8 @@ impl AudioDecoder for ApeDecoderFactory {
 
     fn open(&self, path: &Path) -> anyhow::Result<Box<dyn DecoderInstance>> {
         let file = std::fs::File::open(path)?;
-        let decoder = ape_decoder::ApeDecoder::new(BufReader::new(file))
-            .map_err(|e| anyhow::anyhow!(e))?;
+        let decoder =
+            ape_decoder::ApeDecoder::new(BufReader::new(file)).map_err(|e| anyhow::anyhow!(e))?;
 
         let info = decoder.info();
         let sample_rate = info.sample_rate;
@@ -46,7 +52,12 @@ impl AudioDecoder for ApeDecoderFactory {
 
         tracing::info!(
             "APE: {} Hz, {} ch, {}-bit, {} frames, {} samples ({} ms) | compression {}",
-            sample_rate, channels, bits, total_frame_count, total_samples, duration_ms,
+            sample_rate,
+            channels,
+            bits,
+            total_frame_count,
+            total_samples,
+            duration_ms,
             info.compression_level,
         );
 
@@ -88,19 +99,23 @@ struct ApeInstance {
 impl ApeInstance {
     fn pcm_to_f32(&self, pcm: &[u8]) -> Vec<f32> {
         match self.bits {
-            16 => pcm.chunks_exact(2)
+            16 => pcm
+                .chunks_exact(2)
                 .map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0)
                 .collect(),
-            24 => pcm.chunks_exact(3)
+            24 => pcm
+                .chunks_exact(3)
                 .map(|c| {
                     let s = (c[2] as i32) << 24 | (c[1] as i32) << 16 | (c[0] as i32) << 8;
                     (s >> 8) as f32 / 8388608.0
                 })
                 .collect(),
-            32 => pcm.chunks_exact(4)
+            32 => pcm
+                .chunks_exact(4)
                 .map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as f32 / 2147483648.0)
                 .collect(),
-            _ => pcm.chunks_exact(2)
+            _ => pcm
+                .chunks_exact(2)
                 .map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0)
                 .collect(),
         }
@@ -157,8 +172,12 @@ impl DecoderInstance for ApeInstance {
         if self.position_samples <= frames_returned as u64 {
             tracing::info!(
                 "APE first chunk: sr={} ch={} bits={} chunk_buf.len={} to_read={} frames={}",
-                self.sample_rate, self.channels, self.bits,
-                self.chunk_buf.len(), to_read, frames_returned,
+                self.sample_rate,
+                self.channels,
+                self.bits,
+                self.chunk_buf.len(),
+                to_read,
+                frames_returned,
             );
         }
 
@@ -179,7 +198,9 @@ impl DecoderInstance for ApeInstance {
                 self.chunk_read_pos = 0;
                 tracing::info!(
                     "APE seek: sample {} → frame {} (skip {})",
-                    sample, result.frame_index, result.skip_samples
+                    sample,
+                    result.frame_index,
+                    result.skip_samples
                 );
                 Ok(())
             }
@@ -190,9 +211,19 @@ impl DecoderInstance for ApeInstance {
         }
     }
 
-    fn total_frames(&self) -> Option<u64> { Some(self.total_samples) }
-    fn sample_rate(&self) -> u32 { self.sample_rate }
-    fn channels(&self) -> u16 { self.channels }
-    fn duration_ms(&self) -> Option<u64> { Some(self.duration_ms) }
-    fn metadata(&self) -> Option<SongMetadata> { None }
+    fn total_frames(&self) -> Option<u64> {
+        Some(self.total_samples)
+    }
+    fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+    fn channels(&self) -> u16 {
+        self.channels
+    }
+    fn duration_ms(&self) -> Option<u64> {
+        Some(self.duration_ms)
+    }
+    fn metadata(&self) -> Option<SongMetadata> {
+        None
+    }
 }

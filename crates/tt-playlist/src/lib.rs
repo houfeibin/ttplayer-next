@@ -3,6 +3,8 @@
 //! Supports multiple playlists and 5 play modes (Single/Sequential/Loop/LoopOne/Random).
 //! Includes JSON persistence to the user config directory so playlists survive restarts.
 
+pub mod cue;
+
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tt_common::{PlayMode, TrackInfo};
@@ -49,13 +51,82 @@ impl Playlist {
         self.pending_random_index = None;
     }
 
+    /// Expand a `.cue` sheet into per-track playlist items (阶段 2.4).
+    ///
+    /// Each sub-track's `path` is `<cue-path>#<track-no>` so every item stays
+    /// unique (the frontend uses `path` as the React key); the actual audio
+    /// file and playback boundaries live in `TrackInfo.cue`. Track metadata
+    /// (title/artist/duration) comes from the sheet — `tt_tags` is not
+    /// consulted because the underlying image is shared by all sub-tracks.
+    fn add_cue_sheet(&mut self, cue_path: &Path) -> usize {
+        let tracks = match cue::parse(cue_path) {
+            Ok(t) => t,
+            Err(e) => {
+                tracing::warn!("cue parse failed for {:?}: {}", cue_path, e);
+                return 0;
+            }
+        };
+        let cue_str = cue_path.to_string_lossy().to_string();
+        let mut added = 0;
+        for t in tracks {
+            let mut info = TrackInfo::from_path(&t.audio_file);
+            info.path = format!("{}#{}", cue_str, t.number);
+            // Sub-track duration drives the crossfade window + progress bar.
+            info.duration_ms = t.end_ms.map(|e| e.saturating_sub(t.start_ms)).unwrap_or(0); // 0 = unknown → decode thread reports file length
+            info.metadata.title = t.title.clone().unwrap_or_else(|| {
+                std::path::Path::new(&t.audio_file)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default()
+            });
+            info.metadata.artist = t.artist.clone().unwrap_or_default();
+            info.cue = Some(tt_common::CueTrack {
+                number: t.number,
+                file: t.audio_file.to_string_lossy().to_string(),
+                start_ms: t.start_ms,
+                end_ms: t.end_ms,
+                title: info.metadata.title.clone(),
+                artist: info.metadata.artist.clone(),
+            });
+            self.items.push(info);
+            added += 1;
+        }
+        if added > 0 {
+            self.pending_random_index = None;
+        }
+        tracing::info!(
+            "cue sheet {:?} expanded into {} sub-tracks",
+            cue_path,
+            added
+        );
+        added
+    }
+
     pub fn add_files(&mut self, paths: &[PathBuf]) {
         // 去重：按规范化路径（统一分隔符 + 小写）跳过已存在的文件。
         // 否则同一文件可被重复加入，导致前端 `key={path}` 冲突（React
         // "Encountered two children with the same key" 持续告警）以及
-        // 播放列表计数不一致。
+        // 播放列表计数不一致。CUE 展开的子轨 key 带轨号（path#N），天然唯一。
         let norm = |p: &Path| p.to_string_lossy().replace('\\', "/").to_lowercase();
         for path in paths {
+            // CUE sheets expand into sub-tracks instead of a single item.
+            if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("cue"))
+                .unwrap_or(false)
+            {
+                let key = format!("{}#", norm(path));
+                if self
+                    .items
+                    .iter()
+                    .any(|it| it.path.replace('\\', "/").to_lowercase().starts_with(&key))
+                {
+                    continue;
+                }
+                self.add_cue_sheet(path);
+                continue;
+            }
             let key = norm(path);
             if self
                 .items
@@ -104,9 +175,8 @@ impl Playlist {
     /// Returns the number of files added.
     pub fn add_folder(&mut self, dir: &Path) -> usize {
         const AUDIO_EXTS: &[&str] = &[
-            "flac", "mp3", "wav", "ape", "tak", "ogg", "opus",
-            "m4a", "aac", "alac", "wma", "mpc", "ac3", "dts", "eac3",
-            "mod", "xm", "s3m", "it",
+            "flac", "mp3", "wav", "ape", "tak", "ogg", "opus", "m4a", "aac", "alac", "wma", "mpc",
+            "ac3", "dts", "eac3", "mod", "xm", "s3m", "it",
         ];
         let mut paths = Vec::new();
         collect_audio_files(dir, AUDIO_EXTS, &mut paths);
@@ -184,6 +254,23 @@ impl Playlist {
     pub fn peek_next_path(&mut self) -> Option<&str> {
         let idx = self.peek_next_index()?;
         self.items.get(idx).map(|t| t.path.as_str())
+    }
+
+    /// Peek whether the next track is a CUE sub-track (阶段 2.4).
+    ///
+    /// The crossfade next-track decoder has no start-offset support, so cue
+    /// sub-tracks cannot be pre-buffered for crossfade mixing; the app layer
+    /// uses this to skip crossfade and ride the sub-track EOF boundary
+    /// instead. Random-mode caching semantics match [`peek_next_index`].
+    pub fn peek_next_is_cue(&mut self) -> bool {
+        match self.peek_next_index() {
+            Some(idx) => self
+                .items
+                .get(idx)
+                .map(|t| t.cue.is_some())
+                .unwrap_or(false),
+            None => false,
+        }
     }
 
     /// Pick a random index different from the current one.
@@ -364,6 +451,10 @@ impl PlaylistManager {
     /// Serialize the manager (all playlists + active index) to JSON on disk.
     /// Best-effort: errors are logged but not propagated so a failed save
     /// never breaks playback.
+    ///
+    /// Uses atomic write (temp + rename, mirroring `tt-library`) so a crash
+    /// mid-write never leaves a corrupt playlists file: readers only ever see
+    /// either the previous complete file or the new complete file.
     pub fn save(&self) {
         let path = self.persistence_path();
         if let Some(parent) = path.parent() {
@@ -372,13 +463,23 @@ impl PlaylistManager {
                 return;
             }
         }
-        match serde_json::to_string_pretty(self) {
-            Ok(json) => {
-                if let Err(e) = std::fs::write(&path, json) {
-                    tracing::warn!("Failed to write playlists to {:?}: {}", path, e);
-                }
+        let json = match serde_json::to_string_pretty(self) {
+            Ok(json) => json,
+            Err(e) => {
+                tracing::warn!("Failed to serialize playlists: {}", e);
+                return;
             }
-            Err(e) => tracing::warn!("Failed to serialize playlists: {}", e),
+        };
+        // Write to a sibling temp file first, then atomically replace the
+        // real file with a rename. A stale `.tmp` left behind by a crash is
+        // harmless: `load_or_default` never reads it.
+        let tmp = path.with_extension("json.tmp");
+        if let Err(e) = std::fs::write(&tmp, json) {
+            tracing::warn!("Failed to write playlists temp file {:?}: {}", tmp, e);
+            return;
+        }
+        if let Err(e) = std::fs::rename(&tmp, &path) {
+            tracing::warn!("Failed to atomically replace playlists {:?}: {}", path, e);
         }
     }
 
@@ -408,11 +509,7 @@ impl PlaylistManager {
                             pl.current_index = 0;
                         }
                     }
-                    tracing::info!(
-                        "Loaded {} playlist(s) from {:?}",
-                        mgr.playlists.len(),
-                        path
-                    );
+                    tracing::info!("Loaded {} playlist(s) from {:?}", mgr.playlists.len(), path);
                 }
                 Err(e) => {
                     tracing::warn!("Failed to parse playlists JSON: {}. Using default.", e);
@@ -619,5 +716,45 @@ mod tests {
         // No file exists → persistence_path() resolves but read fails.
         let path = mgr.persistence_path();
         assert!(std::fs::read_to_string(&path).is_err());
+    }
+
+    /// Atomic-write regression (阶段 0.1): a stale `.tmp` left behind by an
+    /// interrupted write must never affect load, and a successful save must
+    /// consume its temp file via rename (no `.tmp` residue).
+    #[test]
+    fn atomic_save_leaves_no_tmp_residue_and_tolerates_stale_tmp() {
+        let dir = std::env::temp_dir().join("ttplaylist_test_atomic");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let mut mgr = PlaylistManager {
+            playlists: vec![make_playlist(PlayMode::Sequential, 2)],
+            active_index: 0,
+            persistence_root: Some(dir.clone()),
+        };
+        mgr.save();
+
+        let file = dir.join("ttplayer-next").join(PLAYLIST_FILE);
+        let tmp = file.with_extension("json.tmp");
+        assert!(file.exists(), "persistence file was not created");
+        assert!(!tmp.exists(), "temp file should be consumed by rename");
+
+        // Simulate a crash mid-write: a partial temp file is on disk while
+        // the real file holds the previous complete snapshot. Loading must
+        // read the complete snapshot, and the next save must still succeed.
+        std::fs::write(&tmp, "{\"playlists\":[{\"na").unwrap();
+        let content = std::fs::read_to_string(&file).unwrap();
+        let restored: PlaylistManager = serde_json::from_str(&content).unwrap();
+        assert_eq!(restored.playlists.len(), 1);
+        assert_eq!(restored.active().items.len(), 2);
+
+        mgr.active_mut().add_file(Path::new("b.flac"));
+        mgr.save();
+        assert!(!tmp.exists(), "second save must also consume its temp file");
+        let content = std::fs::read_to_string(&file).unwrap();
+        let restored: PlaylistManager = serde_json::from_str(&content).unwrap();
+        assert_eq!(restored.active().items.len(), 3);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

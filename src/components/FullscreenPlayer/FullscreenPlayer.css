@@ -6,7 +6,22 @@
   display: flex;
   flex-direction: column;
   position: relative;
-  background: var(--bg-primary, #1a1a2e);
+  /* 与标准模式（MainPanel .player）完全一致的背景栈：
+     皮肤面板图 + accent 径向光晕 + 主→次→三级底色垂直渐变，切换模式无色差 */
+  background:
+    var(--bg-panel-image, none) var(--bg-panel-position, center) / var(--bg-panel-size, cover)
+    var(--bg-panel-repeat, no-repeat),
+    radial-gradient(
+      circle at 20% 30%,
+      rgba(var(--accent-rgb, 124, 108, 240), 0.08) 0%,
+      transparent 100%
+    ),
+    radial-gradient(
+      circle at 80% 70%,
+      rgba(var(--accent-rgb, 124, 108, 240), 0.05) 0%,
+      transparent 100%
+    ),
+    linear-gradient(180deg, var(--bg-primary) 0%, var(--bg-secondary) 50%, var(--bg-tertiary) 100%);
   animation: fsFadeIn 0.3s ease;
 }
 
@@ -46,15 +61,14 @@
 }
 
 .fs-top-btn {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(var(--text-primary-rgb, 255, 255, 255), 0.08);
+  border: 1px solid rgba(var(--text-primary-rgb, 255, 255, 255), 0.14);
   color: var(--text-primary, #f0f0ff);
   font-size: 13px;
   padding: 6px 14px;
   border-radius: 20px;
   cursor: pointer;
   transition: all 0.2s;
-  backdrop-filter: blur(8px);
 }
 
 .fs-top-btn:hover {
@@ -75,10 +89,10 @@
   display: flex;
   gap: 8px;
   padding: 8px 12px;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(var(--text-primary-rgb, 255, 255, 255), 0.1);
   border-radius: 20px;
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(var(--text-primary-rgb, 255, 255, 255), 0.14);
 }
 
 .fs-skin-dot {
@@ -241,7 +255,7 @@
   opacity: 0.4;
 }
 
-/* 卡拉OK 逐字高亮：QQ 音乐式整体渐变填充 */
+/* 卡拉OK 逐字高亮：QQ 音乐式整体渐变填充（配色与标准模式歌词面板一致） */
 .fs-karaoke-line {
   position: relative;
   display: inline-block;
@@ -250,7 +264,7 @@
 
 .fs-karaoke-base {
   display: inline-block;
-  color: var(--text-secondary, rgba(255, 255, 255, 0.55));
+  color: var(--lyrics-inactive-color, rgba(255, 255, 255, 0.55));
 }
 
 .fs-karaoke-shine {
@@ -258,8 +272,10 @@
   left: 0;
   top: 0;
   display: inline-block;
-  color: var(--text-primary, #f0f0ff);
-  text-shadow: 0 0 12px rgba(var(--accent-rgb, 124, 108, 240), 0.5);
+  color: var(--accent, #a78bfa);
+  text-shadow:
+    0 0 12px rgba(var(--accent-rgb, 124, 108, 240), 0.75),
+    0 1px 3px rgba(0, 0, 0, 0.55);
   clip-path: inset(0 var(--fs-karaoke-fill-right, 100%) 0 0);
   transition: clip-path 0.1s linear;
 }
@@ -303,8 +319,10 @@
   /* P1-1：移除 backdrop-filter: blur(20px)。
      该条带为全宽，背景是持续动画的频谱，blur 需每帧重采样合成结果，
      是 WebView2 上的持续高开销。改用渐变色模拟毛玻璃层次，零实时模糊。 */
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.42));
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  /* 渐变自页面底色（--bg-tertiary，与背景栈底部一致）淡入：深浅主题均自适应，
+     替代原 rgba(0,0,0,…) 黑色遮罩——浅色主题下不再出现突兀黑带 */
+  background: linear-gradient(to top, var(--bg-tertiary, #25253a) 40%, transparent);
+  border-top: 1px solid rgba(var(--text-primary-rgb, 255, 255, 255), 0.06);
 }
 
 /* 进度条行 */

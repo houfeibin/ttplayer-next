@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 /// LRC lyrics parser — handles standard, enhanced, and Karaoke LRC variants.
 ///
 /// Format reference:
@@ -6,7 +7,6 @@
 ///   Multiple tags: [00:10.00][01:30.00]Same text for two timestamps
 ///   Metadata:      [ti:Title] [ar:Artist] [al:Album] [offset:+/-ms]
 use std::path::Path;
-use serde::{Deserialize, Serialize};
 
 /// Decode raw LRC file bytes to a UTF-8 string.
 ///
@@ -98,9 +98,18 @@ pub fn parse_lrc(content: &str) -> LrcFile {
                     let value = tag_content[colon_pos + 1..].trim();
 
                     match key {
-                        "ti" => { metadata.title = Some(value.to_string()); continue; }
-                        "ar" => { metadata.artist = Some(value.to_string()); continue; }
-                        "al" => { metadata.album = Some(value.to_string()); continue; }
+                        "ti" => {
+                            metadata.title = Some(value.to_string());
+                            continue;
+                        }
+                        "ar" => {
+                            metadata.artist = Some(value.to_string());
+                            continue;
+                        }
+                        "al" => {
+                            metadata.album = Some(value.to_string());
+                            continue;
+                        }
                         "offset" => {
                             if let Ok(offset) = value.parse::<i32>() {
                                 metadata.offset_ms = offset;
@@ -320,7 +329,10 @@ pub fn lrcfile_to_string(lrc: &LrcFile) -> String {
                 let wmin = wms / 60_000;
                 let wsec = (wms % 60_000) / 1_000;
                 let wcs = (wms % 1_000) / 10;
-                out.push_str(&format!("<{:02}:{:02}.{:02}>{}", wmin, wsec, wcs, word.text));
+                out.push_str(&format!(
+                    "<{:02}:{:02}.{:02}>{}",
+                    wmin, wsec, wcs, word.text
+                ));
             }
         } else {
             out.push_str(&line.text);
@@ -440,14 +452,25 @@ mod tests {
         let gbk_bytes: &[u8] = &[
             0x5B, 0x74, 0x69, 0x3A, 0xB2, 0xE2, 0xCA, 0xD4, 0xB8, 0xE8, 0xC7, 0xFA, 0x5D, 0x0A,
             0x5B, 0x30, 0x30, 0x3A, 0x30, 0x31, 0x2E, 0x30, 0x30, 0x5D, 0xB5, 0xDA, 0xD2, 0xBB,
-            0xD0, 0xD0, 0xB8, 0xE8, 0xB4, 0xCA, 0x0A,
-            0x5B, 0x30, 0x30, 0x3A, 0x30, 0x33, 0x2E, 0x35, 0x30, 0x5D, 0xB5, 0xDA, 0xB6, 0xFE,
-            0xD0, 0xD0, 0xB8, 0xE8, 0xB4, 0xCA, 0x0A,
+            0xD0, 0xD0, 0xB8, 0xE8, 0xB4, 0xCA, 0x0A, 0x5B, 0x30, 0x30, 0x3A, 0x30, 0x33, 0x2E,
+            0x35, 0x30, 0x5D, 0xB5, 0xDA, 0xB6, 0xFE, 0xD0, 0xD0, 0xB8, 0xE8, 0xB4, 0xCA, 0x0A,
         ];
         let decoded = decode_lrc_bytes(gbk_bytes);
-        assert!(decoded.contains("测试歌曲"), "missing title in: {}", decoded);
-        assert!(decoded.contains("第一行歌词"), "missing line 1 in: {}", decoded);
-        assert!(decoded.contains("第二行歌词"), "missing line 2 in: {}", decoded);
+        assert!(
+            decoded.contains("测试歌曲"),
+            "missing title in: {}",
+            decoded
+        );
+        assert!(
+            decoded.contains("第一行歌词"),
+            "missing line 1 in: {}",
+            decoded
+        );
+        assert!(
+            decoded.contains("第二行歌词"),
+            "missing line 2 in: {}",
+            decoded
+        );
     }
 
     #[test]
@@ -471,7 +494,8 @@ mod tests {
 
     #[test]
     fn test_parse_standard_lrc() {
-        let lrc = parse_lrc(r#"
+        let lrc = parse_lrc(
+            r#"
 [ti:Test Song]
 [ar:Test Artist]
 [offset:+500]
@@ -479,7 +503,8 @@ mod tests {
 [00:20.00]Second line
 [00:30.00]
 [00:40.00]Fourth line
-"#);
+"#,
+        );
         assert_eq!(lrc.metadata.title, Some("Test Song".to_string()));
         assert_eq!(lrc.metadata.artist, Some("Test Artist".to_string()));
         assert_eq!(lrc.metadata.offset_ms, 500);
@@ -537,19 +562,38 @@ mod tests {
                 time_ms: 10_000,
                 text: "你好世界".to_string(),
                 words: Some(vec![
-                    WordTiming { time_ms: 10_000, text: "你".to_string() },
-                    WordTiming { time_ms: 10_800, text: "好".to_string() },
-                    WordTiming { time_ms: 11_200, text: "世".to_string() },
-                    WordTiming { time_ms: 11_800, text: "界".to_string() },
+                    WordTiming {
+                        time_ms: 10_000,
+                        text: "你".to_string(),
+                    },
+                    WordTiming {
+                        time_ms: 10_800,
+                        text: "好".to_string(),
+                    },
+                    WordTiming {
+                        time_ms: 11_200,
+                        text: "世".to_string(),
+                    },
+                    WordTiming {
+                        time_ms: 11_800,
+                        text: "界".to_string(),
+                    },
                 ]),
             }],
         };
         let serialized = lrcfile_to_string(&lrc);
-        assert!(serialized.contains("<00:10.00>你"), "missing word tag in: {}", serialized);
+        assert!(
+            serialized.contains("<00:10.00>你"),
+            "missing word tag in: {}",
+            serialized
+        );
 
         let reparsed = parse_lrc(&serialized);
         assert_eq!(reparsed.lines.len(), 1);
-        let words = reparsed.lines[0].words.as_ref().expect("words should survive round-trip");
+        let words = reparsed.lines[0]
+            .words
+            .as_ref()
+            .expect("words should survive round-trip");
         assert_eq!(words.len(), 4);
         assert_eq!(words[0].text, "你");
         assert_eq!(words[0].time_ms, 10_000);

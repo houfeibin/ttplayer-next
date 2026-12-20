@@ -20,9 +20,9 @@ pub struct BiquadFilter {
     y2: Vec<f64>,
 
     filter_type: BiquadType,
-    freq: f64,      // Hz
+    freq: f64, // Hz
     q: f64,
-    gain_db: f64,   // dB (peaking/shelf only)
+    gain_db: f64, // dB (peaking/shelf only)
     sample_rate: f64,
 }
 
@@ -39,10 +39,20 @@ impl BiquadFilter {
     /// Create a peaking EQ filter (default: flat)
     pub fn new_peaking(sample_rate: f64, freq: f64, q: f64, gain_db: f64) -> Self {
         let mut f = Self {
-            b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0,
-            x1: vec![], x2: vec![], y1: vec![], y2: vec![],
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            x1: vec![],
+            x2: vec![],
+            y1: vec![],
+            y2: vec![],
             filter_type: BiquadType::Peaking,
-            freq, q, gain_db, sample_rate,
+            freq,
+            q,
+            gain_db,
+            sample_rate,
         };
         f.recalc();
         f
@@ -50,10 +60,20 @@ impl BiquadFilter {
 
     pub fn new_low_shelf(sample_rate: f64, freq: f64, q: f64, gain_db: f64) -> Self {
         let mut f = Self {
-            b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0,
-            x1: vec![], x2: vec![], y1: vec![], y2: vec![],
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            x1: vec![],
+            x2: vec![],
+            y1: vec![],
+            y2: vec![],
             filter_type: BiquadType::LowShelf,
-            freq, q, gain_db, sample_rate,
+            freq,
+            q,
+            gain_db,
+            sample_rate,
         };
         f.recalc();
         f
@@ -61,10 +81,20 @@ impl BiquadFilter {
 
     pub fn new_high_shelf(sample_rate: f64, freq: f64, q: f64, gain_db: f64) -> Self {
         let mut f = Self {
-            b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0,
-            x1: vec![], x2: vec![], y1: vec![], y2: vec![],
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            x1: vec![],
+            x2: vec![],
+            y1: vec![],
+            y2: vec![],
             filter_type: BiquadType::HighShelf,
-            freq, q, gain_db, sample_rate,
+            freq,
+            q,
+            gain_db,
+            sample_rate,
         };
         f.recalc();
         f
@@ -82,8 +112,11 @@ impl BiquadFilter {
 
         // Guard: no-op if freq is outside valid range
         if f <= 1.0 || f >= self.sample_rate * 0.49 {
-            self.b0 = 1.0; self.b1 = 0.0; self.b2 = 0.0;
-            self.a1 = 0.0; self.a2 = 0.0;
+            self.b0 = 1.0;
+            self.b1 = 0.0;
+            self.b2 = 0.0;
+            self.a1 = 0.0;
+            self.a2 = 0.0;
             return;
         }
 
@@ -121,7 +154,9 @@ impl BiquadFilter {
                 self.a2 = (a + 1.0) + (a - 1.0) * w0.cos() - two_sqrt_a_alpha;
 
                 let a0 = (a + 1.0) + (a - 1.0) * w0.cos() + two_sqrt_a_alpha;
-                self.b0 /= a0; self.b1 /= a0; self.b2 /= a0;
+                self.b0 /= a0;
+                self.b1 /= a0;
+                self.b2 /= a0;
                 self.a1 = -2.0 * ((a - 1.0) + (a + 1.0) * w0.cos()) / a0;
                 self.a2 = ((a + 1.0) + (a - 1.0) * w0.cos() - two_sqrt_a_alpha) / a0;
             }
@@ -136,7 +171,9 @@ impl BiquadFilter {
                 self.a2 = (a + 1.0) - (a - 1.0) * w0.cos() - two_sqrt_a_alpha;
 
                 let a0 = (a + 1.0) - (a - 1.0) * w0.cos() + two_sqrt_a_alpha;
-                self.b0 /= a0; self.b1 /= a0; self.b2 /= a0;
+                self.b0 /= a0;
+                self.b1 /= a0;
+                self.b2 /= a0;
                 self.a1 = 2.0 * ((a - 1.0) - (a + 1.0) * w0.cos()) / a0;
                 self.a2 = ((a + 1.0) - (a - 1.0) * w0.cos() - two_sqrt_a_alpha) / a0;
             }
@@ -148,7 +185,9 @@ impl BiquadFilter {
                 self.a2 = 1.0 - alpha;
 
                 let a0 = 1.0 + alpha;
-                self.b0 /= a0; self.b1 /= a0; self.b2 /= a0;
+                self.b0 /= a0;
+                self.b1 /= a0;
+                self.b2 /= a0;
                 self.a1 = -2.0 * w0.cos() / a0;
                 self.a2 = (1.0 - alpha) / a0;
             }
@@ -160,7 +199,9 @@ impl BiquadFilter {
                 self.a2 = 1.0 - alpha;
 
                 let a0 = 1.0 + alpha;
-                self.b0 /= a0; self.b1 /= a0; self.b2 /= a0;
+                self.b0 /= a0;
+                self.b1 /= a0;
+                self.b2 /= a0;
                 self.a1 = -2.0 * w0.cos() / a0;
                 self.a2 = (1.0 - alpha) / a0;
             }
@@ -171,9 +212,7 @@ impl BiquadFilter {
     #[inline]
     pub fn process_sample(&mut self, ch: usize, input: f32) -> f32 {
         let x0 = input as f64;
-        let y0 = self.b0 * x0
-            + self.b1 * self.x1[ch]
-            + self.b2 * self.x2[ch]
+        let y0 = self.b0 * x0 + self.b1 * self.x1[ch] + self.b2 * self.x2[ch]
             - self.a1 * self.y1[ch]
             - self.a2 * self.y2[ch];
 
@@ -197,16 +236,36 @@ impl BiquadFilter {
     }
 
     pub fn reset_state(&mut self) {
-        for v in &mut self.x1 { *v = 0.0; }
-        for v in &mut self.x2 { *v = 0.0; }
-        for v in &mut self.y1 { *v = 0.0; }
-        for v in &mut self.y2 { *v = 0.0; }
+        for v in &mut self.x1 {
+            *v = 0.0;
+        }
+        for v in &mut self.x2 {
+            *v = 0.0;
+        }
+        for v in &mut self.y1 {
+            *v = 0.0;
+        }
+        for v in &mut self.y2 {
+            *v = 0.0;
+        }
     }
 
-    pub fn set_freq(&mut self, freq: f64) { self.freq = freq; self.recalc(); }
-    pub fn set_q(&mut self, q: f64) { self.q = q; self.recalc(); }
-    pub fn set_gain(&mut self, gain_db: f64) { self.gain_db = gain_db; self.recalc(); }
-    pub fn set_sample_rate(&mut self, sr: f64) { self.sample_rate = sr; self.recalc(); }
+    pub fn set_freq(&mut self, freq: f64) {
+        self.freq = freq;
+        self.recalc();
+    }
+    pub fn set_q(&mut self, q: f64) {
+        self.q = q;
+        self.recalc();
+    }
+    pub fn set_gain(&mut self, gain_db: f64) {
+        self.gain_db = gain_db;
+        self.recalc();
+    }
+    pub fn set_sample_rate(&mut self, sr: f64) {
+        self.sample_rate = sr;
+        self.recalc();
+    }
 }
 
 #[cfg(test)]
@@ -229,8 +288,7 @@ mod tests {
         let den_re = 1.0 + f.a1 * c1 + f.a2 * c2;
         let den_im = -f.a1 * s1 - f.a2 * s2;
 
-        (num_re * num_re + num_im * num_im).sqrt()
-            / (den_re * den_re + den_im * den_im).sqrt()
+        (num_re * num_re + num_im * num_im).sqrt() / (den_re * den_re + den_im * den_im).sqrt()
     }
 
     #[test]
@@ -345,7 +403,10 @@ mod tests {
         for _ in 0..512 {
             last = f.process_sample(0, 0.75);
         }
-        assert!((last - 0.75).abs() < 1e-3, "steady-state DC deviated: {last}");
+        assert!(
+            (last - 0.75).abs() < 1e-3,
+            "steady-state DC deviated: {last}"
+        );
     }
 
     #[test]

@@ -1,10 +1,10 @@
 use std::path::Path;
 
 use symphonia::core::audio::GenericAudioBufferRef;
-use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::codecs::CodecParameters;
-use symphonia::core::formats::probe::Hint;
+use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
@@ -70,12 +70,8 @@ impl AudioDecoder for SymphoniaDecoder {
         let metadata_opts = MetadataOptions::default();
 
         // 0.6: probe() returns Box<dyn FormatReader> directly
-        let format = symphonia::default::get_probe().probe(
-            &hint,
-            mss,
-            format_opts,
-            metadata_opts,
-        )?;
+        let format =
+            symphonia::default::get_probe().probe(&hint, mss, format_opts, metadata_opts)?;
 
         // Find audio track
         let track = format
@@ -143,8 +139,13 @@ impl AudioDecoder for SymphoniaDecoder {
 
         tracing::debug!(
             "symphonia open: codec={:?} sr={} ch={} num_frames={:?} track_dur={:?} media_dur={:?} -> duration_ms={:?}",
-            audio_params.codec, sample_rate, channels,
-            track.num_frames, track.duration, format.media_info().duration, duration,
+            audio_params.codec,
+            sample_rate,
+            channels,
+            track.num_frames,
+            track.duration,
+            format.media_info().duration,
+            duration,
         );
 
         let decoder_opts = AudioDecoderOptions::default();

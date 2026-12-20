@@ -55,12 +55,16 @@ interface PlayerStore {
   positionMs: number;
   durationMs: number;
   volume: number; // 0-100
+  /** Balance (阶段 2.2): -1.0 full left .. 0 center .. +1.0 full right. */
+  balance: number;
   sampleRate: number;
   channels: number;
   currentFile: string | null;
   metadata: SongMetadata;
   spectrum: number[]; // 256 log-spaced magnitude bands 0..1
   spectrumPeak: number;
+  /** 示波器 128 点 PCM 快照（阶段 4.4）。仅可视化开启且播放中更新。 */
+  scope: number[];
   /** Last playback error (null when no error). Set when backend reports Error state. */
   error: PlaybackError | null;
   /** Seek guard (null when not seeking). See SeekingTo docs. */
@@ -70,6 +74,7 @@ interface PlayerStore {
   setPosition: (ms: number) => void;
   setDuration: (ms: number) => void;
   setVolume: (vol: number) => void;
+  setBalance: (pan: number) => void;
   setAudioInfo: (sampleRate: number, channels: number) => void;
   setCurrentFile: (path: string | null) => void;
   setMetadata: (meta: SongMetadata) => void;
@@ -85,6 +90,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   positionMs: 0,
   durationMs: 0,
   volume: 80,
+  balance: 0,
   sampleRate: 0,
   channels: 0,
   currentFile: null,
@@ -106,6 +112,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
   spectrum: Array(256).fill(0),
   spectrumPeak: 0,
+  scope: [],
   error: null,
   seekingTo: null,
 
@@ -113,6 +120,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   setPosition: (ms) => set({ positionMs: ms }),
   setDuration: (ms) => set({ durationMs: ms }),
   setVolume: (vol) => set({ volume: vol }),
+  setBalance: (pan) => set({ balance: pan }),
   setAudioInfo: (sampleRate, channels) => set({ sampleRate, channels }),
   setCurrentFile: (path) => set({ currentFile: path }),
   setMetadata: (meta) => set({ metadata: meta }),
@@ -155,6 +163,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       positionMs,
       durationMs: p.durationMs,
       volume: p.volume,
+      balance: p.balance ?? cur.balance,
       currentFile: p.currentFile,
       // 后端 transport.rs 的 is_current 检查已保证 player.metadata() 永远是
       // 当前文件（current_file == tags_path 时才写入）或上一个文件的陈旧 metadata。
@@ -166,6 +175,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       metadata: p.metadata ?? cur.metadata,
       spectrum: p.spectrum?.bands ?? cur.spectrum,
       spectrumPeak: p.spectrum?.peak ?? 0,
+      // 示波器（阶段 4.4）：字段缺席（关闭/暂停）时保留上次值，
+      // 由 Scope 组件按播放状态自行淡出。
+      scope: p.scope ?? cur.scope,
       // Mirror the backend's error field. When the backend clears the error
       // (on new track start), p.error will be null, clearing the frontend state.
       error: p.error ?? null,

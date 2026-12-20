@@ -1,6 +1,10 @@
+import { useEffect, useState } from 'react';
 import { Icon } from '@/components/icon';
+import { toast } from '@/stores/toast';
 import type { AlbumSortMode, ArtistSortMode, LibraryViewMode } from '@/stores/library';
 import { useLibraryStore } from '@/stores/library';
+import { libraryWatchGetEnabled, libraryWatchSetEnabled } from '@/utils/ipc';
+import { logWarn } from '@/utils/logger';
 import styles from './LibraryToolbar.module.css';
 
 interface Props {
@@ -35,6 +39,26 @@ export default function LibraryToolbar({ onScanClick, onClearClick }: Props) {
   const artistSort = useLibraryStore((s) => s.artistSort);
   const setArtistSort = useLibraryStore((s) => s.setArtistSort);
   const scanning = useLibraryStore((s) => s.scanning);
+  // 阶段 4.3: 媒体库自动更新开关（后端持久化，默认开）。
+  const [watchEnabled, setWatchEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    libraryWatchGetEnabled()
+      .then(setWatchEnabled)
+      .catch((e) => logWarn('libraryWatchGetEnabled', e));
+  }, []);
+
+  const handleWatchToggle = async () => {
+    const next = !(watchEnabled ?? true);
+    setWatchEnabled(next);
+    try {
+      await libraryWatchSetEnabled(next);
+    } catch (e) {
+      setWatchEnabled(!next);
+      logWarn('libraryWatchSetEnabled', e);
+      toast.warn('自动更新开关保存失败');
+    }
+  };
   // Disable "清空" when library is missing or fully empty (no tracks AND no
   // scanned root) — clearing in that state is a no-op that would just confuse
   // the user by showing a confirmation with all-zero impact.
@@ -99,6 +123,22 @@ export default function LibraryToolbar({ onScanClick, onClearClick }: Props) {
       )}
 
       <div className={styles.spacer} />
+
+      <button
+        type="button"
+        className={`${styles.watchToggle} ${watchEnabled ? styles.watchOn : ''}`}
+        onClick={() => void handleWatchToggle()}
+        disabled={watchEnabled === null}
+        aria-pressed={watchEnabled ?? false}
+        title="目录内文件增删后自动更新媒体库（≤2s），无需手动扫描"
+      >
+        <span
+          className={styles.watchDot}
+          style={{ background: watchEnabled ? 'var(--accent)' : 'var(--text-secondary)' }}
+          aria-hidden="true"
+        />
+        自动更新
+      </button>
 
       <button
         type="button"

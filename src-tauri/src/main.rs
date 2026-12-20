@@ -14,8 +14,8 @@ fn main() {
     #[cfg(target_os = "windows")]
     {
         if let Some(temp_dir) = std::env::var_os("TEMP") {
-            let webview_data_dir = std::path::PathBuf::from(temp_dir)
-                .join("ttplayer-next-webview2");
+            let webview_data_dir =
+                std::path::PathBuf::from(temp_dir).join("ttplayer-next-webview2");
             let _ = std::fs::create_dir_all(&webview_data_dir);
             // Rust 2024 edition 起 set_var 标记为 unsafe
             unsafe {

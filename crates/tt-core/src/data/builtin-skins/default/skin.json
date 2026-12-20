@@ -20,6 +20,23 @@
     "button_bg": "#2a1a4a",
     "button_hover": "#3a2a5a"
   },
+  "colors_light": {
+    "bg_primary": "#f7f4fb",
+    "bg_secondary": "#eee9f6",
+    "bg_tertiary": "#e3dbef",
+    "text_primary": "#221735",
+    "text_secondary": "#6b5a8f",
+    "highlight": "#9a7a20",
+    "accent": "#7c3aed",
+    "accent_hover": "#8b5cf6",
+    "accent_light": "#6d28d9",
+    "progress_fill": "#7c3aed",
+    "progress_bg": "#e3dbef",
+    "border_color": "#d5cbe6",
+    "panel_bg": "#f7f4fb",
+    "button_bg": "#ece5f4",
+    "button_hover": "#e0d6ec"
+  },
   "layout": {
     "player_width": 327,
     "player_height": 186,

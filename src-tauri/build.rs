@@ -4,7 +4,9 @@ fn main() {
     // available everywhere in Rust code. Simple inline parser to avoid adding
     // serde_json as a build dependency.
     let version = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("version.json"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("version.json"),
     )
     .ok()
     .and_then(|s| {
@@ -34,7 +36,10 @@ fn main() {
     }
     // All retries failed — fall back to minimal cfg so compilation can proceed
     // (loses Windows resource embedding, but allows the app to build).
-    eprintln!("[build.rs] tauri_build::build() panicked after retries: {:?}", last_err);
+    eprintln!(
+        "[build.rs] tauri_build::build() panicked after retries: {:?}",
+        last_err
+    );
     println!("cargo:rustc-check-cfg=cfg(desktop)");
     println!("cargo:rustc-cfg=desktop");
     println!("cargo:rustc-check-cfg=cfg(mobile)");

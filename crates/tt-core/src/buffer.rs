@@ -24,7 +24,12 @@ impl AudioBuffer {
         for (i, sample) in interleaved.iter().enumerate() {
             data[i % channels as usize][i / channels as usize] = *sample;
         }
-        Self { data, sample_rate, channels, frames }
+        Self {
+            data,
+            sample_rate,
+            channels,
+            frames,
+        }
     }
 
     pub fn interleaved(&self) -> Vec<f32> {

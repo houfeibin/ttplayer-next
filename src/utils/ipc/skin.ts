@@ -8,6 +8,8 @@ export interface SkinInfo {
   description: string;
   isBuiltin: boolean;
   hasImages: boolean;
+  /** 皮肤主色（accent），用于选择器色点展示 */
+  accent: string;
 }
 
 export async function skinList(): Promise<SkinInfo[]> {

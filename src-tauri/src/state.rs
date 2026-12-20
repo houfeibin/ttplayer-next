@@ -1,9 +1,9 @@
+use parking_lot::Mutex;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::path::PathBuf;
 use std::thread::JoinHandle;
 use std::time::Duration;
-use parking_lot::Mutex;
 use tokio::sync::RwLock;
 use tt_core::lyrics::{LyricsEngine, LyricsProviderRegistry};
 use tt_core::player::{AudioPipeline, NextTrackProvider};
@@ -22,6 +22,12 @@ struct PlaylistNextProvider {
 impl NextTrackProvider for PlaylistNextProvider {
     fn next_track(&self) -> Option<PathBuf> {
         let mut pl = self.playlist.lock();
+        // 阶段 2.4: cue sub-tracks can't be crossfade-pre-buffered (the
+        // next-track decoder has no start-offset support) — return None so
+        // the mixer skips and playback rides the sub-track EOF boundary.
+        if pl.active_mut().peek_next_is_cue() {
+            return None;
+        }
         // Use peek_next_path so the play mode is respected (Loop wraps, Random
         // avoids repeats, etc.) WITHOUT advancing current_index — the active
         // track is still playing and its index must not change until the
@@ -49,8 +55,8 @@ pub struct PlaylistSaver {
     handle: Option<JoinHandle<()>>,
 }
 
-const FLUSH_INTERVAL_MS: u64 = 500;
-const SHUTDOWN_POLL_MS: u64 = 50;
+pub(crate) const FLUSH_INTERVAL_MS: u64 = 500;
+pub(crate) const SHUTDOWN_POLL_MS: u64 = 50;
 
 impl PlaylistSaver {
     pub fn start(playlist: Arc<Mutex<PlaylistManager>>) -> Self {
@@ -81,7 +87,12 @@ impl PlaylistSaver {
                 }
             }
         });
-        Self { playlist, dirty, shutdown, handle: Some(handle) }
+        Self {
+            playlist,
+            dirty,
+            shutdown,
+            handle: Some(handle),
+        }
     }
 
     /// Mark the playlist as modified; it will be persisted within
@@ -152,7 +163,12 @@ impl LibrarySaver {
                 }
             }
         });
-        Self { library, dirty, shutdown, handle: Some(handle) }
+        Self {
+            library,
+            dirty,
+            shutdown,
+            handle: Some(handle),
+        }
     }
 
     /// Mark the library as modified; it will be persisted within
@@ -196,6 +212,16 @@ pub struct AppState {
     /// Set to `true` while a scan is running so the frontend can show a
     /// progress indicator and reject concurrent scans.
     pub library_scanning: Arc<AtomicBool>,
+    /// Play history (阶段 4.2): newest-first, capped at 500 entries.
+    pub history: Arc<Mutex<crate::history::History>>,
+    /// Debounced history persistence (mirrors `playlist_saver`).
+    pub history_saver: crate::history::HistorySaver,
+    /// Per-tick listen tracker driven by the event push thread (阶段 4.2).
+    pub history_tracker: Arc<Mutex<crate::history::HistoryTracker>>,
+    /// 媒体库自动更新开关（阶段 4.3，持久化到配置目录）。
+    pub library_watch_enabled: Arc<AtomicBool>,
+    /// 示波器可视化开关（阶段 4.4）：开启且播放中时 payload 附带 scope。
+    pub scope_enabled: Arc<AtomicBool>,
     pub lyrics: Arc<Mutex<LyricsEngine>>,
     /// Shared, reusable lyrics provider registry (supports runtime config +
     /// keeps per-provider LRC caches alive across searches).
@@ -230,6 +256,10 @@ impl AppState {
         let library = Arc::new(Mutex::new(Library::load_or_default()));
         let library_saver = LibrarySaver::start(library.clone());
 
+        // Play history (阶段 4.2)
+        let history = Arc::new(Mutex::new(crate::history::History::load_or_default()));
+        let history_saver = crate::history::HistorySaver::start(history.clone());
+
         // Seed built-in skins to the runtime skin directory on first launch
         // so users can edit or delete them as individual files.
         let skin = SkinManager::new();
@@ -237,9 +267,7 @@ impl AppState {
             tracing::warn!("Failed to seed skins to disk: {}", e);
         }
 
-        let theme_mode = Arc::new(AtomicU8::new(
-            crate::commands::theme::load_theme_mode(),
-        ));
+        let theme_mode = Arc::new(AtomicU8::new(crate::commands::theme::load_theme_mode()));
 
         let desktop_lyrics = crate::commands::desktop_lyrics::load_settings();
 
@@ -258,6 +286,13 @@ impl AppState {
             library,
             library_saver,
             library_scanning: Arc::new(AtomicBool::new(false)),
+            history,
+            history_saver,
+            history_tracker: Arc::new(Mutex::new(crate::history::HistoryTracker::default())),
+            library_watch_enabled: Arc::new(AtomicBool::new(
+                crate::library_watch::load_watch_enabled(),
+            )),
+            scope_enabled: Arc::new(AtomicBool::new(false)),
             lyrics: Arc::new(Mutex::new(LyricsEngine::new())),
             lyrics_providers,
             skin: Arc::new(Mutex::new(skin)),

@@ -12,3 +12,5 @@ tokio.workspace = true
 rand.workspace = true
 dirs.workspace = true
 tracing.workspace = true
+encoding_rs.workspace = true
+chardetng.workspace = true

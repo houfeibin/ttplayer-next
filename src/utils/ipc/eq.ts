@@ -19,3 +19,31 @@ export async function eqSetPreamp(gainDb: number): Promise<void> {
 export async function eqReset(): Promise<void> {
   return invoke('eq_reset');
 }
+
+// ――― EQ user profiles (阶段 4.1, persisted to eq_profiles.json) ―――
+
+export interface EqProfile {
+  name: string;
+  bands: number[];
+  preamp: number;
+}
+
+/** Save the current live EQ state as a named profile (upsert by name). */
+export async function eqSaveProfile(name: string): Promise<void> {
+  return invoke('eq_save_profile', { name });
+}
+
+/** List user-saved EQ profiles. */
+export async function eqListProfiles(): Promise<EqProfile[]> {
+  return invoke('eq_list_profiles');
+}
+
+/** Apply a saved profile to the live EQ. */
+export async function eqLoadProfile(name: string): Promise<void> {
+  return invoke('eq_load_profile', { name });
+}
+
+/** Delete a saved profile by name. */
+export async function eqDeleteProfile(name: string): Promise<void> {
+  return invoke('eq_delete_profile', { name });
+}

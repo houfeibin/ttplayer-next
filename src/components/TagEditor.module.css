@@ -151,7 +151,7 @@
 
 .saved {
   font-size: 12px;
-  color: #22c55e;
+  color: var(--color-success, #34d399);
   margin-right: auto;
 }
 
@@ -175,7 +175,7 @@
   border-radius: 6px;
   padding: 6px 16px;
   font-size: 13px;
-  color: white;
+  color: var(--text-on-accent, #fff);
   cursor: pointer;
   font-weight: 500;
 }
@@ -198,7 +198,7 @@
 
 .error {
   text-align: center;
-  color: #ef4444;
+  color: var(--color-danger, #ef4444);
   padding: 20px;
   font-size: 13px;
 }

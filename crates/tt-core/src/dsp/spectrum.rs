@@ -58,11 +58,16 @@ impl SpectrumAnalyzer {
     /// * `smooth_decay` — EMA decay per update (0.0 = instantaneous, 0.9 = heavy smooth)
     pub fn new(fft_size: usize, num_bands: usize, sample_rate: u32, smooth_decay: f32) -> Self {
         assert!(fft_size.is_power_of_two(), "FFT size must be power of 2");
-        assert!(num_bands > 0 && num_bands <= 256, "num_bands must be 1..256");
+        assert!(
+            num_bands > 0 && num_bands <= 256,
+            "num_bands must be 1..256"
+        );
 
         // Hann window
         let window: Vec<f32> = (0..fft_size)
-            .map(|n| 0.5 * (1.0 - (2.0 * std::f32::consts::PI * n as f32 / (fft_size - 1) as f32).cos()))
+            .map(|n| {
+                0.5 * (1.0 - (2.0 * std::f32::consts::PI * n as f32 / (fft_size - 1) as f32).cos())
+            })
             .collect();
 
         // Log-spaced band edges (nyquist = sample_rate/2)
@@ -74,8 +79,7 @@ impl SpectrumAnalyzer {
             .map(|i| {
                 let freq = (log_min + (log_max - log_min) * i as f64 / num_bands as f64).exp();
                 // Map frequency to FFT bin
-                ((freq * fft_size as f64 / sample_rate as f64).round() as usize)
-                    .min(fft_size / 2)
+                ((freq * fft_size as f64 / sample_rate as f64).round() as usize).min(fft_size / 2)
             })
             .collect();
 
@@ -122,7 +126,8 @@ impl SpectrumAnalyzer {
     /// Returns a reference to the latest SpectrumFrame.
     pub fn analyze(&mut self) -> &SpectrumFrame {
         // Window and convert to complex
-        let mut input: Vec<Complex<f32>> = self.samples
+        let mut input: Vec<Complex<f32>> = self
+            .samples
             .iter()
             .enumerate()
             .map(|(i, &s)| Complex::new(s * self.window[i], 0.0))
@@ -168,8 +173,12 @@ impl SpectrumAnalyzer {
         &self.latest
     }
 
-    pub fn latest(&self) -> &SpectrumFrame { &self.latest }
-    pub fn sample_rate(&self) -> u32 { self.sample_rate }
+    pub fn latest(&self) -> &SpectrumFrame {
+        &self.latest
+    }
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
 }
 
 #[cfg(test)]
@@ -203,10 +212,7 @@ mod tests {
         let frame = a.analyze();
         assert!(frame.peak > 0.5, "sine peak too low: {}", frame.peak);
         for &b in frame.bands.iter() {
-            assert!(
-                (0.0..=1.0).contains(&b),
-                "band magnitude out of range: {b}"
-            );
+            assert!((0.0..=1.0).contains(&b), "band magnitude out of range: {b}");
         }
     }
 

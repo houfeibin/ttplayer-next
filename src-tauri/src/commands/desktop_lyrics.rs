@@ -1,8 +1,8 @@
-use std::sync::Arc;
+use crate::state::AppState;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
-use crate::state::AppState;
 
 /// 桌面歌词字号范围（像素）
 pub const FONT_MIN: u32 = 12;
@@ -19,9 +19,34 @@ pub const OPACITY_MIN: f32 = 0.1;
 pub const OPACITY_MAX: f32 = 1.0;
 pub const OPACITY_DEFAULT: f32 = 1.0;
 
+/// 桌面歌词窗口几何（逻辑像素，x/y 相对虚拟屏幕主显示器原点）。
+///
+/// 持久化到 `desktop_lyrics_settings.json`（而非 WebView2 localStorage）：
+/// 本项目的 WebView2 用户数据目录被重定向到 TEMP（main.rs 规避目录锁），
+/// localStorage 受系统临时文件清理影响且浏览器进程异常退出时写入不落盘，
+/// 曾导致重启后窗口位置/大小全部丢失。JSON 通道已被 visible/字号等字段
+/// 长期验证可靠。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LyricsGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// 几何合理性校验：尺寸 1~10000 逻辑像素，坐标 ±100000 以内。
+fn valid_geometry(g: &LyricsGeometry) -> bool {
+    (1..=10000).contains(&g.width)
+        && (1..=10000).contains(&g.height)
+        && (-100_000..=100_000).contains(&g.x)
+        && (-100_000..=100_000).contains(&g.y)
+}
+
 /// serde 反序列化默认值：旧版配置文件缺少 `opacity` 字段时使用默认值，
 /// 避免整个配置解析失败导致所有设置被重置。
-fn default_opacity() -> f32 { OPACITY_DEFAULT }
+fn default_opacity() -> f32 {
+    OPACITY_DEFAULT
+}
 
 /// 桌面歌词运行时设置：字号 + 窗口位置锁定 + 字体族/样式/颜色。
 ///
@@ -55,6 +80,12 @@ pub struct DesktopLyricsSettings {
     /// 用户开启/关闭桌面歌词时由前端写入，应用启动时读取以自动恢复。
     #[serde(default)]
     pub visible: bool,
+    /// 横向模式窗口几何（逻辑像素）。None = 使用默认尺寸居中。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry_horizontal: Option<LyricsGeometry>,
+    /// 纵向模式窗口几何（逻辑像素）。None = 使用默认尺寸居中。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry_vertical: Option<LyricsGeometry>,
 }
 
 impl Default for DesktopLyricsSettings {
@@ -71,6 +102,8 @@ impl Default for DesktopLyricsSettings {
             direction: "horizontal".to_string(),
             opacity: OPACITY_DEFAULT,
             visible: false,
+            geometry_horizontal: None,
+            geometry_vertical: None,
         }
     }
 }
@@ -85,9 +118,8 @@ fn sanitize(mut s: DesktopLyricsSettings) -> DesktopLyricsSettings {
     }
     // 颜色必须形如 #RRGGBB
     let col = s.font_color.trim();
-    let valid = col.len() == 7
-        && col.starts_with('#')
-        && col[1..].chars().all(|c| c.is_ascii_hexdigit());
+    let valid =
+        col.len() == 7 && col.starts_with('#') && col[1..].chars().all(|c| c.is_ascii_hexdigit());
     if !valid {
         s.font_color = FONT_COLOR_DEFAULT.to_string();
     } else {
@@ -108,6 +140,17 @@ fn sanitize(mut s: DesktopLyricsSettings) -> DesktopLyricsSettings {
         s.opacity = OPACITY_MIN;
     } else if s.opacity > OPACITY_MAX {
         s.opacity = OPACITY_MAX;
+    }
+    // 配置文件中的几何字段：无效值直接丢弃，回落默认居中尺寸
+    if let Some(g) = s.geometry_horizontal {
+        if !valid_geometry(&g) {
+            s.geometry_horizontal = None;
+        }
+    }
+    if let Some(g) = s.geometry_vertical {
+        if !valid_geometry(&g) {
+            s.geometry_vertical = None;
+        }
     }
     s
 }
@@ -134,6 +177,8 @@ pub fn desktop_lyrics_set(
     direction: Option<String>,
     opacity: Option<f32>,
     visible: Option<bool>,
+    geometry_horizontal: Option<LyricsGeometry>,
+    geometry_vertical: Option<LyricsGeometry>,
 ) -> Result<DesktopLyricsSettings, String> {
     if let Some(fs) = font_size {
         if !(FONT_MIN..=FONT_MAX).contains(&fs) {
@@ -147,9 +192,8 @@ pub fn desktop_lyrics_set(
     }
     if let Some(ref col) = font_color {
         let c = col.trim();
-        let valid = c.len() == 7
-            && c.starts_with('#')
-            && c[1..].chars().all(|ch| ch.is_ascii_hexdigit());
+        let valid =
+            c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit());
         if !valid {
             return Err("颜色格式无效，需为 #RRGGBB".into());
         }
@@ -166,22 +210,63 @@ pub fn desktop_lyrics_set(
     }
     if let Some(op) = opacity {
         if op.is_nan() || op.is_infinite() || !(OPACITY_MIN..=OPACITY_MAX).contains(&op) {
-            return Err(format!("不透明度超出范围 [{}, {}]", OPACITY_MIN, OPACITY_MAX));
+            return Err(format!(
+                "不透明度超出范围 [{}, {}]",
+                OPACITY_MIN, OPACITY_MAX
+            ));
+        }
+    }
+    if let Some(ref g) = geometry_horizontal {
+        if !valid_geometry(g) {
+            return Err("横向几何参数无效".into());
+        }
+    }
+    if let Some(ref g) = geometry_vertical {
+        if !valid_geometry(g) {
+            return Err("纵向几何参数无效".into());
         }
     }
 
     let mut guard = state.desktop_lyrics.lock();
-    if let Some(fs) = font_size { guard.font_size = fs; }
-    if let Some(l) = locked { guard.locked = l; }
-    if let Some(fam) = font_family { guard.font_family = fam; }
-    if let Some(b) = bold { guard.bold = b; }
-    if let Some(it) = italic { guard.italic = it; }
-    if let Some(col) = font_color { guard.font_color = col.trim().to_string(); }
-    if let Some(k) = karaoke { guard.karaoke = k; }
-    if let Some(lc) = line_count { guard.line_count = lc; }
-    if let Some(dir) = direction { guard.direction = dir; }
-    if let Some(op) = opacity { guard.opacity = op; }
-    if let Some(v) = visible { guard.visible = v; }
+    if let Some(fs) = font_size {
+        guard.font_size = fs;
+    }
+    if let Some(l) = locked {
+        guard.locked = l;
+    }
+    if let Some(fam) = font_family {
+        guard.font_family = fam;
+    }
+    if let Some(b) = bold {
+        guard.bold = b;
+    }
+    if let Some(it) = italic {
+        guard.italic = it;
+    }
+    if let Some(col) = font_color {
+        guard.font_color = col.trim().to_string();
+    }
+    if let Some(k) = karaoke {
+        guard.karaoke = k;
+    }
+    if let Some(lc) = line_count {
+        guard.line_count = lc;
+    }
+    if let Some(dir) = direction {
+        guard.direction = dir;
+    }
+    if let Some(op) = opacity {
+        guard.opacity = op;
+    }
+    if let Some(v) = visible {
+        guard.visible = v;
+    }
+    if let Some(g) = geometry_horizontal {
+        guard.geometry_horizontal = Some(g);
+    }
+    if let Some(g) = geometry_vertical {
+        guard.geometry_vertical = Some(g);
+    }
     let current = guard.clone();
     drop(guard);
 

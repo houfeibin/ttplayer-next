@@ -228,8 +228,8 @@
 }
 
 .removeBtn:hover {
-  background: rgba(233, 69, 96, 0.15);
-  color: #e94560;
+  background: rgba(var(--color-danger-rgb, 233, 69, 96), 0.15);
+  color: var(--color-danger, #e94560);
 }
 
 /* 空状态 */

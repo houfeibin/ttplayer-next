@@ -1,7 +1,7 @@
 use tauri::{
     AppHandle, Emitter, Manager,
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
 /// Build and attach the system tray icon

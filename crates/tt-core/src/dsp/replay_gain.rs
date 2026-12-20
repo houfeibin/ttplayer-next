@@ -1,3 +1,4 @@
+use super::AudioProcessor;
 /// ReplayGain processor: applies track/album gain during decoding.
 ///
 /// ReplayGain stores gain as dB relative to a reference level of 89 dB SPL.
@@ -6,7 +7,6 @@
 /// This sits as the FIRST processor in the DSP chain (before EQ and volume),
 /// so subsequent EQ bands still see the normalized signal.
 use crate::buffer::AudioBuffer;
-use super::AudioProcessor;
 
 /// Apply ReplayGain if available. Ignores if gain is near 0 dB.
 pub struct ReplayGainProcessor {
@@ -44,13 +44,19 @@ impl ReplayGainProcessor {
         self.enabled = db.abs() > 0.01;
     }
 
-    pub fn gain_db(&self) -> f32 { self.gain_db }
+    pub fn gain_db(&self) -> f32 {
+        self.gain_db
+    }
 }
 
 impl AudioProcessor for ReplayGainProcessor {
-    fn name(&self) -> &'static str { "replay_gain" }
+    fn name(&self) -> &'static str {
+        "replay_gain"
+    }
     fn process(&mut self, buffer: &mut AudioBuffer) -> anyhow::Result<()> {
-        if !self.enabled { return Ok(()); }
+        if !self.enabled {
+            return Ok(());
+        }
         for ch in buffer.data.iter_mut() {
             for sample in ch.iter_mut() {
                 *sample *= self.linear_gain;
@@ -63,9 +69,15 @@ impl AudioProcessor for ReplayGainProcessor {
         self.gain_db = 0.0;
         self.enabled = false;
     }
-    fn enabled(&self) -> bool { self.enabled }
-    fn set_enabled(&mut self, e: bool) { self.enabled = e; }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
+    fn enabled(&self) -> bool {
+        self.enabled
+    }
+    fn set_enabled(&mut self, e: bool) {
+        self.enabled = e;
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
 }
 
 #[cfg(test)]

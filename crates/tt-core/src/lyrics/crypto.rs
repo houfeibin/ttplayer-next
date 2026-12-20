@@ -9,11 +9,11 @@
 ///
 /// The weapi algorithm mirrors the reference C# implementation in
 /// jitwxs/163MusicLyrics (`NetEaseMusicNativeApi.cs`).
-use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
+use aes::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
 use base64::Engine;
+use des::TdesEde2;
 use des::cipher::generic_array::GenericArray;
 use des::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
-use des::TdesEde2;
 use num_bigint::BigUint;
 use num_traits::Num;
 use rand::Rng;
@@ -52,8 +52,7 @@ fn aes_cbc_encrypt(plaintext: &str, key: &str, iv: &str) -> String {
 fn rsa_encrypt(text: &str) -> String {
     let reversed: String = text.chars().rev().collect();
     let text_hex: String = reversed.bytes().map(|b| format!("{:02x}", b)).collect();
-    let base = BigUint::from_str_radix(&text_hex, 16)
-        .expect("weapi: reversed key is valid hex");
+    let base = BigUint::from_str_radix(&text_hex, 16).expect("weapi: reversed key is valid hex");
     let exp = BigUint::from_str_radix(PUBKEY, 16).expect("weapi: pubkey valid");
     let modulus = BigUint::from_str_radix(MODULUS, 16).expect("weapi: modulus valid");
     let result = base.modpow(&exp, &modulus);
@@ -85,7 +84,10 @@ impl WeapiCrypto {
     pub fn new() -> Self {
         let secret_key = generate_random_key(16);
         let enc_sec_key = rsa_encrypt(&secret_key);
-        Self { secret_key, enc_sec_key }
+        Self {
+            secret_key,
+            enc_sec_key,
+        }
     }
 
     /// Encrypt `raw` (typically a JSON string) into the `(params, encSecKey)`

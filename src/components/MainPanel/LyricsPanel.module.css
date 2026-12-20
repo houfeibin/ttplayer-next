@@ -81,11 +81,16 @@
 
 .offsetBadge {
   font-size: 10px;
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.1);
+  color: var(--color-warning, #fbbf24);
+  background: rgba(var(--color-warning-rgb, 251, 191, 36), 0.1);
   padding: 1px 8px;
   border-radius: 10px;
-  border: 1px solid rgba(251, 191, 36, 0.15);
+  border: 1px solid rgba(var(--color-warning-rgb, 251, 191, 36), 0.15);
+  font-family: inherit;
+  cursor: pointer;
+}
+.offsetBadge:hover {
+  background: rgba(var(--color-warning-rgb, 251, 191, 36), 0.2);
 }
 
 /* 歌词行容器 */

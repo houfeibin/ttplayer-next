@@ -1,0 +1,58 @@
+{
+  "name": "曜黑极简",
+  "version": "1.0",
+  "author": "TTPlayer",
+  "description": "灰阶单色 Pro Audio 风格，昼版反转为炭黑点缀的纸白",
+  "colors": {
+    "bg_primary": "#111111",
+    "bg_secondary": "#1c1c1c",
+    "bg_tertiary": "#262626",
+    "text_primary": "#e5e5e5",
+    "text_secondary": "#808080",
+    "highlight": "#fafafa",
+    "accent": "#e0e0e0",
+    "accent_hover": "#ffffff",
+    "accent_light": "#ffffff",
+    "progress_fill": "#a3a3a3",
+    "progress_bg": "#1c1c1c",
+    "border_color": "#2e2e2e",
+    "panel_bg": "#111111",
+    "button_bg": "#1c1c1c",
+    "button_hover": "#262626",
+    "spectrum_top": "#d4d4d4",
+    "spectrum_bottom": "#525252",
+    "spectrum_peak": "#ffffff"
+  },
+  "colors_light": {
+    "bg_primary": "#fafafa",
+    "bg_secondary": "#f0f0f0",
+    "bg_tertiary": "#e5e5e5",
+    "text_primary": "#1a1a1a",
+    "text_secondary": "#737373",
+    "highlight": "#1a1a1a",
+    "accent": "#262626",
+    "accent_hover": "#000000",
+    "accent_light": "#525252",
+    "progress_fill": "#525252",
+    "progress_bg": "#e5e5e5",
+    "border_color": "#d4d4d4",
+    "panel_bg": "#fafafa",
+    "button_bg": "#ebebeb",
+    "button_hover": "#dedede",
+    "spectrum_top": "#404040",
+    "spectrum_bottom": "#a3a3a3",
+    "spectrum_peak": "#000000"
+  },
+  "layout": {
+    "player_width": 327,
+    "player_height": 186,
+    "border_radius": 2
+  },
+  "fonts": {
+    "title": "IBM Plex Sans, 'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "body": "IBM Plex Sans, 'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "mono": "IBM Plex Mono, 'JetBrains Mono', Consolas, monospace"
+  },
+  "backgrounds": {},
+  "images": {}
+}

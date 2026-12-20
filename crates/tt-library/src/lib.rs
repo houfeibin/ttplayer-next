@@ -24,8 +24,8 @@ const UNKNOWN_GENRE: &str = "未知流派";
 const SCHEMA_VERSION: u32 = 1;
 /// Audio extensions supported by the scanner (kept aligned with `tt-playlist`).
 const AUDIO_EXTS: &[&str] = &[
-    "flac", "mp3", "wav", "ape", "tak", "ogg", "opus", "m4a", "aac", "alac",
-    "wma", "mpc", "ac3", "dts", "eac3", "mod", "xm", "s3m", "it",
+    "flac", "mp3", "wav", "ape", "tak", "ogg", "opus", "m4a", "aac", "alac", "wma", "mpc", "ac3",
+    "dts", "eac3", "mod", "xm", "s3m", "it",
 ];
 
 /// Lightweight per-track view stored in the library. Excludes cover art and
@@ -148,13 +148,20 @@ impl Library {
         collect_audio_files(root, AUDIO_EXTS, &mut paths);
         paths.sort();
 
-        let path_strs: Vec<String> = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
+        let path_strs: Vec<String> = paths
+            .iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect();
         let results = tt_tags::read_batch(&path_strs);
 
         let mut tracks: Vec<LibraryTrack> = Vec::with_capacity(paths.len());
         for (path, result) in paths.iter().zip(results.iter()) {
             if result.err.is_some() {
-                tracing::warn!("library: skip unreadable file {:?}: {}", path, result.err.as_deref().unwrap_or("?"));
+                tracing::warn!(
+                    "library: skip unreadable file {:?}: {}",
+                    path,
+                    result.err.as_deref().unwrap_or("?")
+                );
                 continue;
             }
             // Reconstruct SongMetadata from the batch view (read_batch returns
@@ -190,6 +197,51 @@ impl Library {
         };
         lib.aggregate();
         Ok(lib)
+    }
+
+    /// Incremental rescan of `roots` (阶段 4.3).
+    ///
+    /// Fast path: when the on-disk audio file set is unchanged (same path
+    /// multiset), returns `Ok(false)` without re-reading a single tag — the
+    /// directory walk is the only cost, so the watcher can call this freely.
+    /// When files were added or removed, performs a full re-scan (re-reading
+    /// tags), replaces the library content in place, and returns `Ok(true)`.
+    ///
+    /// Note: metadata-only edits (tags changed on an existing file) are NOT
+    /// detected by design — the path set is the delta criterion, matching the
+    /// W1 acceptance (放入/删除文件后自动增减).
+    pub fn scan_paths_delta(&mut self, roots: &[PathBuf]) -> anyhow::Result<bool> {
+        let mut paths: Vec<PathBuf> = Vec::new();
+        for root in roots {
+            collect_audio_files(root, AUDIO_EXTS, &mut paths);
+        }
+        paths.sort();
+        let unchanged = paths.len() == self.tracks.len()
+            && paths.iter().all(|p| {
+                let s = p.to_string_lossy().to_string();
+                self.tracks.iter().any(|t| t.path == s)
+            });
+        if unchanged {
+            return Ok(false);
+        }
+
+        // Changed — full rescan and replace in place. Merge multiple roots
+        // (the app currently scans a single root, but stay multi-root safe).
+        let mut merged = Library::new();
+        for root in roots {
+            let scanned = Library::scan_folder(root)?;
+            if merged.scanned_root.is_empty() {
+                merged.scanned_root = scanned.scanned_root;
+            }
+            merged.tracks.extend(scanned.tracks);
+        }
+        merged.aggregate();
+        merged.scanned_at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        *self = merged;
+        Ok(true)
     }
 
     /// Build `albums` / `artists` / `genres` from `tracks`. Idempotent —
@@ -230,9 +282,7 @@ impl Library {
             .into_iter()
             .map(|((album, artist), mut tracks)| {
                 // Sort by track number (None last); ties broken by path for stability.
-                tracks.sort_by(|a, b| {
-                    a.track.cmp(&b.track).then_with(|| a.path.cmp(&b.path))
-                });
+                tracks.sort_by(|a, b| a.track.cmp(&b.track).then_with(|| a.path.cmp(&b.path)));
                 let cover_path = tracks.first().map(|t| t.path.clone()).unwrap_or_default();
                 let year = tracks.first().and_then(|t| t.year);
                 LibraryAlbum {
@@ -264,7 +314,11 @@ impl Library {
                     t.album.clone()
                 };
                 let album_artist = if t.album_artist.is_empty() {
-                    if t.artist.is_empty() { "<未知艺术家>".to_string() } else { t.artist.clone() }
+                    if t.artist.is_empty() {
+                        "<未知艺术家>".to_string()
+                    } else {
+                        t.artist.clone()
+                    }
                 } else {
                     t.album_artist.clone()
                 };
@@ -292,7 +346,11 @@ impl Library {
     fn aggregate_genres(&mut self) {
         let mut by_genre: BTreeMap<String, GenreAccum> = BTreeMap::new();
         for t in &self.tracks {
-            let genre = if t.genre.is_empty() { UNKNOWN_GENRE.to_string() } else { t.genre.clone() };
+            let genre = if t.genre.is_empty() {
+                UNKNOWN_GENRE.to_string()
+            } else {
+                t.genre.clone()
+            };
             let acc = by_genre.entry(genre).or_default();
             let album_key = if t.album.is_empty() {
                 "<未知专辑>".to_string()
@@ -300,7 +358,11 @@ impl Library {
                 t.album.clone()
             };
             let album_artist = if t.album_artist.is_empty() {
-                if t.artist.is_empty() { "<未知艺术家>".to_string() } else { t.artist.clone() }
+                if t.artist.is_empty() {
+                    "<未知艺术家>".to_string()
+                } else {
+                    t.artist.clone()
+                }
             } else {
                 t.album_artist.clone()
             };
@@ -389,7 +451,11 @@ struct ArtistAccum {
 }
 impl Default for ArtistAccum {
     fn default() -> Self {
-        Self { track_count: 0, album_ids: Default::default(), cover_path: String::new() }
+        Self {
+            track_count: 0,
+            album_ids: Default::default(),
+            cover_path: String::new(),
+        }
     }
 }
 
@@ -400,7 +466,10 @@ struct GenreAccum {
 }
 impl Default for GenreAccum {
     fn default() -> Self {
-        Self { album_ids: Default::default(), artist_names: Default::default() }
+        Self {
+            album_ids: Default::default(),
+            artist_names: Default::default(),
+        }
     }
 }
 
@@ -452,8 +521,7 @@ fn collect_audio_files(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
 
 /// Resolve the on-disk library path: `<os_config_dir>/ttplayer-next/library.json`.
 fn library_path() -> anyhow::Result<PathBuf> {
-    let cfg = dirs::config_dir()
-        .ok_or_else(|| anyhow::anyhow!("no OS config dir available"))?;
+    let cfg = dirs::config_dir().ok_or_else(|| anyhow::anyhow!("no OS config dir available"))?;
     Ok(cfg.join(CONFIG_SUBDIR).join(LIBRARY_FILE))
 }
 

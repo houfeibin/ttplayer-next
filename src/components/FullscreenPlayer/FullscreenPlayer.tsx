@@ -3,17 +3,10 @@ import { Icon } from '@/components/icon';
 import { applySkin } from '@/components/SkinProvider';
 import { usePlayerStore } from '@/stores/player';
 import { useSkinStore } from '@/stores/skin';
-import Spectrum from '../MainPanel/Spectrum';
+import Visualization from '../MainPanel/Visualization';
 import FullscreenControls from './FullscreenControls';
 import FullscreenLyrics from './FullscreenLyrics';
 import './FullscreenPlayer.css';
-
-const SKIN_COLORS: Record<string, string> = {
-  default: '#7c3aed',
-  'ttplayer-blue': '#4a8db7',
-  green: '#22c55e',
-  rose: '#e11d48',
-};
 
 interface FullscreenPlayerProps {
   onExit: () => void;
@@ -93,7 +86,7 @@ export default function FullscreenPlayer({ onExit }: FullscreenPlayerProps) {
                 <button
                   key={skin.id}
                   className={`fs-skin-dot${skin.id === currentSkinId ? ' fs-skin-dot-active' : ''}`}
-                  style={{ background: SKIN_COLORS[skin.id] || '#888' }}
+                  style={{ background: skin.accent || 'var(--accent, #7c3aed)' }}
                   onClick={() => handleSkinChange(skin.id)}
                   title={skin.name}
                   type="button"
@@ -131,7 +124,7 @@ export default function FullscreenPlayer({ onExit }: FullscreenPlayerProps) {
 
       {/* 频谱背景层：铺满全屏，作为低透明度背景纹理 */}
       <div className="fs-spectrum-bg">
-        <Spectrum />
+        <Visualization />
       </div>
 
       {/* 底部控制栏 */}

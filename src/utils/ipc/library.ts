@@ -95,3 +95,12 @@ export async function libraryGetStatus(): Promise<LibraryStatus> {
 export async function libraryClear(): Promise<LibrarySummary> {
   return invoke('library_clear');
 }
+
+/** 媒体库自动更新开关（阶段 4.3）：目录变动后自动增量扫描。 */
+export async function libraryWatchGetEnabled(): Promise<boolean> {
+  return invoke('library_watch_get_enabled');
+}
+
+export async function libraryWatchSetEnabled(enabled: boolean): Promise<void> {
+  return invoke('library_watch_set_enabled', { enabled });
+}

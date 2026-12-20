@@ -1,8 +1,10 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 use parking_lot::Mutex;
 use rubato::Resampler;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use crate::dsp::scope::ScopeTap;
 use tokio::sync::Notify;
 
 use crate::dsp::spectrum::{SpectrumAnalyzer, SpectrumFrame};
@@ -45,7 +47,8 @@ impl AtomicVolume {
     }
 
     pub fn set(&self, volume: f32) {
-        self.bits.store(volume.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
+        self.bits
+            .store(volume.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
     }
 }
 
@@ -61,6 +64,76 @@ pub struct PlaybackRing {
     read_notify: Notify,
 }
 
+/// Output-callback fade ramp for pop-free pause/seek/stop (阶段 2.3).
+///
+/// The realtime audio callback multiplies each output frame by the current
+/// gain, which ramps linearly toward the target at `step` per frame. All
+/// fields are atomics so the command thread can trigger a fade without
+/// touching the realtime path beyond a few relaxed loads.
+#[derive(Debug)]
+pub struct AtomicFade {
+    current: std::sync::atomic::AtomicU32, // f32 bits, 0.0..=1.0
+    target: std::sync::atomic::AtomicU32,
+    /// Signed per-frame increment (f32 bits).
+    step: std::sync::atomic::AtomicI32,
+}
+
+impl AtomicFade {
+    fn new() -> Self {
+        Self {
+            current: std::sync::atomic::AtomicU32::new(1.0f32.to_bits()),
+            target: std::sync::atomic::AtomicU32::new(1.0f32.to_bits()),
+            step: std::sync::atomic::AtomicI32::new(0.0f32.to_bits() as i32),
+        }
+    }
+
+    /// Begin ramping `current` toward `target` over `duration_ms`.
+    /// `sample_rate` is the device callback rate; the step is per output frame.
+    pub fn fade_to(&self, target: f32, duration_ms: u32, sample_rate: u32) {
+        let target = target.clamp(0.0, 1.0);
+        let cur = f32::from_bits(self.current.load(Ordering::Relaxed));
+        let frames = sample_rate as f32 * duration_ms as f32 / 1000.0;
+        let step = if duration_ms == 0 || frames <= 1.0 {
+            0.0f32 // snap directly on the next tick
+        } else {
+            (target - cur) / frames
+        };
+        self.target.store(target.to_bits(), Ordering::Relaxed);
+        self.step.store(step.to_bits() as i32, Ordering::Relaxed);
+    }
+
+    /// Jump instantly to `value` (used to arm a fade-in from silence).
+    pub fn snap(&self, value: f32) {
+        let v = value.clamp(0.0, 1.0);
+        self.current.store(v.to_bits(), Ordering::Relaxed);
+        self.target.store(v.to_bits(), Ordering::Relaxed);
+        self.step.store(0.0f32.to_bits() as i32, Ordering::Relaxed);
+    }
+
+    /// Advance one output frame and return the gain to apply. Realtime path:
+    /// lock-free, relaxed ordering is fine (a one-frame lag is inaudible).
+    #[inline]
+    pub fn tick(&self) -> f32 {
+        let mut cur = f32::from_bits(self.current.load(Ordering::Relaxed));
+        let target = f32::from_bits(self.target.load(Ordering::Relaxed));
+        let step = f32::from_bits(self.step.load(Ordering::Relaxed) as u32);
+        if cur != target {
+            if step == 0.0 {
+                cur = target;
+            } else {
+                let next = cur + step;
+                cur = if (step > 0.0 && next >= target) || (step < 0.0 && next <= target) {
+                    target
+                } else {
+                    next
+                };
+            }
+            self.current.store(cur.to_bits(), Ordering::Relaxed);
+        }
+        cur
+    }
+}
+
 struct RingInner {
     buf: Vec<f32>,
     write_pos: u64, // monotonic frames
@@ -68,7 +141,12 @@ struct RingInner {
 }
 
 impl PlaybackRing {
-    pub fn new(sample_rate: u32, channels: u16, duration_secs: f32, volume: Arc<AtomicVolume>) -> Self {
+    pub fn new(
+        sample_rate: u32,
+        channels: u16,
+        duration_secs: f32,
+        volume: Arc<AtomicVolume>,
+    ) -> Self {
         let capacity_frames = (sample_rate as f32 * duration_secs) as usize;
         let capacity_samples = capacity_frames * channels as usize;
         Self {
@@ -98,12 +176,18 @@ impl PlaybackRing {
     pub fn write(&self, samples: &[f32]) -> usize {
         let ch = self.channels as usize;
         let frames = samples.len() / ch;
-        if frames == 0 { return 0; }
+        if frames == 0 {
+            return 0;
+        }
 
         let mut inner = self.inner.lock();
-        let avail = self.capacity_frames.saturating_sub((inner.write_pos - inner.read_pos) as usize);
+        let avail = self
+            .capacity_frames
+            .saturating_sub((inner.write_pos - inner.read_pos) as usize);
         let to_write = frames.min(avail);
-        if to_write == 0 { return 0; }
+        if to_write == 0 {
+            return 0;
+        }
 
         let cap = self.capacity_frames;
         let frame_offset = inner.write_pos as usize % cap;
@@ -206,7 +290,9 @@ impl PlaybackRing {
 
     pub fn position_ms(&self) -> u64 {
         let inner = self.inner.lock();
-        if self.sample_rate == 0 { return 0; }
+        if self.sample_rate == 0 {
+            return 0;
+        }
         (inner.read_pos as f64 * 1000.0 / self.sample_rate as f64) as u64
     }
 
@@ -257,16 +343,74 @@ pub struct AudioOutput {
     playing: Arc<Mutex<bool>>,
     /// Spectrum analyzer (updated every audio callback)
     pub spectrum: Arc<Mutex<Option<Arc<SpectrumFrame>>>>,
+    /// 示波器 PCM tap (阶段 4.4): pre-volume mono-mixed ring, fed in the
+    /// audio callback, snapshot by the event push thread.
+    pub scope: Arc<ScopeTap>,
     /// Wakeup handle for the analysis thread (also used to shut it down).
     spectrum_wakeup: Arc<SpectrumWakeup>,
+    /// Output-callback fade ramp (阶段 2.3 micro-fade).
+    fade: Arc<AtomicFade>,
+    /// Device callback sample rate (for fade step computation).
+    device_sample_rate: u32,
+    /// Set by the stream error callback; the app layer polls it to detect a
+    /// disconnected/failed device and fall back to the default (阶段 2.1).
+    error_flag: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl AudioOutput {
-    pub fn start(ring: Arc<PlaybackRing>) -> anyhow::Result<Self> {
+    /// Enumerate available output device names (阶段 2.1).
+    pub fn list_devices() -> Vec<String> {
         let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .ok_or_else(|| anyhow::anyhow!("no output device found"))?;
+        let mut names = Vec::new();
+        if let Ok(devices) = host.output_devices() {
+            for d in devices {
+                if let Ok(name) = d.name() {
+                    names.push(name);
+                }
+            }
+        }
+        names
+    }
+
+    /// The name of the device this output is bound to ("" if unknown).
+    pub fn device_name(&self) -> String {
+        self._device.name().unwrap_or_default()
+    }
+
+    /// Start on the default output device.
+    pub fn start(ring: Arc<PlaybackRing>) -> anyhow::Result<Self> {
+        Self::start_on_device(ring, None)
+    }
+
+    /// Start on the named output device; `None`/empty selects the system
+    /// default. An unknown name falls back to the default device with a
+    /// warning rather than failing playback (阶段 2.1).
+    pub fn start_on_device(
+        ring: Arc<PlaybackRing>,
+        device_name: Option<&str>,
+    ) -> anyhow::Result<Self> {
+        let host = cpal::default_host();
+        let device = match device_name.filter(|s| !s.is_empty()) {
+            None => host
+                .default_output_device()
+                .ok_or_else(|| anyhow::anyhow!("no output device found"))?,
+            Some(name) => {
+                let wanted = host
+                    .output_devices()?
+                    .find(|d| d.name().map(|n| n == name).unwrap_or(false));
+                match wanted {
+                    Some(d) => d,
+                    None => {
+                        tracing::warn!(
+                            "output device {:?} not found; falling back to default",
+                            name
+                        );
+                        host.default_output_device()
+                            .ok_or_else(|| anyhow::anyhow!("no output device found"))?
+                    }
+                }
+            }
+        };
 
         let default_config = device.default_output_config()?;
         let device_channels = default_config.channels() as usize;
@@ -280,7 +424,10 @@ impl AudioOutput {
 
         // Spectrum: feed data in output callback, analyze in bg thread
         let spectrum = Arc::new(Mutex::new(SpectrumAnalyzer::new(
-            2048, 256, ring.sample_rate, 0.85
+            2048,
+            256,
+            ring.sample_rate,
+            0.85,
         )));
         let spectrum_result: Arc<Mutex<Option<Arc<SpectrumFrame>>>> = Arc::new(Mutex::new(None));
         let spectrum_feed = spectrum.clone();
@@ -301,10 +448,10 @@ impl AudioOutput {
                     let should_run = {
                         let mut ready = wakeup_ref.ready.lock().unwrap();
                         while !*ready && !wakeup_ref.shutdown.load(Ordering::SeqCst) {
-                            ready = match wakeup_ref.cvar.wait_timeout(
-                                ready,
-                                std::time::Duration::from_millis(250),
-                            ) {
+                            ready = match wakeup_ref
+                                .cvar
+                                .wait_timeout(ready, std::time::Duration::from_millis(250))
+                            {
                                 Ok((g, _)) => g,
                                 Err(e) => e.into_inner().0,
                             };
@@ -329,6 +476,9 @@ impl AudioOutput {
         }
 
         let spectrum_wakeup_cb = spectrum_wakeup.clone();
+        // 阶段 4.4: 示波器 tap —— 与频谱同一取样点（pre-volume interleaved）。
+        let scope_tap = Arc::new(ScopeTap::new());
+        let scope_cb = scope_tap.clone();
         // Reusable source-frame scratch buffer, grown on demand and kept across
         // callbacks to avoid per-callback allocation.
         let mut src_buf: Vec<[f32; 2]> = Vec::new();
@@ -356,7 +506,9 @@ impl AudioOutput {
                 Ok(r) => {
                     tracing::info!(
                         "rubato resampler active: {:.4}x ({}Hz → {}Hz)",
-                        resample_ratio, ring.sample_rate, device_sample_rate
+                        resample_ratio,
+                        ring.sample_rate,
+                        device_sample_rate
                     );
                     Some(r)
                 }
@@ -384,6 +536,13 @@ impl AudioOutput {
         // The spectrum reflects the decoded music itself, independent of the
         // output gain — otherwise muting (volume 0) would zero out the bars.
         let mut spec_scratch: Vec<f32> = Vec::with_capacity(4096);
+
+        // 阶段 2.3: output-callback fade ramp (pause/seek/stop pop-free).
+        let fade = Arc::new(AtomicFade::new());
+        let fade_ref = fade.clone();
+        // 阶段 2.1: device failure flag (polled by the app layer to fall back).
+        let error_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let error_flag_cb = error_flag.clone();
 
         let stream = device.build_output_stream(
             &stream_config,
@@ -470,13 +629,15 @@ impl AudioOutput {
                         let r = out_buf.pop_front().unwrap_or(0.0);
                         spec_scratch.push(l);
                         spec_scratch.push(r);
-                        data[out_frame * device_channels] = l * vol;
+                        let g = vol * fade_ref.tick();
+                        data[out_frame * device_channels] = l * g;
                         if device_channels >= 2 {
-                            data[out_frame * device_channels + 1] = r * vol;
+                            data[out_frame * device_channels + 1] = r * g;
                         }
                     }
                     ring_ref.advance_read(src_consumed_this_cb);
                     spectrum_feed.lock().feed_interleaved(&spec_scratch);
+                    scope_cb.feed_interleaved(&spec_scratch, 2);
                     spectrum_wakeup_cb.signal();
                     return;
                 }
@@ -544,22 +705,25 @@ impl AudioOutput {
                     spec_scratch.push(left);
                     spec_scratch.push(right);
 
-                    data[out_frame * device_channels] = left * vol;
+                    let g = vol * fade_ref.tick();
+                    data[out_frame * device_channels] = left * g;
                     if device_channels >= 2 {
-                        data[out_frame * device_channels + 1] = right * vol;
+                        data[out_frame * device_channels + 1] = right * g;
                     }
                 }
 
                 // Feed pre-volume samples to spectrum analyzer
                 spectrum_feed.lock().feed_interleaved(&spec_scratch);
+                scope_cb.feed_interleaved(&spec_scratch, 2);
                 spectrum_wakeup_cb.signal();
 
                 // Advance read_pos once (single lock + single notify) instead of
                 // mutating it on every frame.
                 ring_ref.advance_read(actual_src_consumed as u64);
             },
-            |err| {
+            move |err| {
                 log::error!("Audio output error: {}", err);
+                error_flag_cb.store(true, std::sync::atomic::Ordering::SeqCst);
             },
             None,
         )?;
@@ -568,8 +732,10 @@ impl AudioOutput {
         *playing.lock() = true;
         tracing::info!(
             "Audio output started: device={}Hz {}ch, ring={}Hz {}ch, ratio={:.4}",
-            device_sample_rate, device_channels,
-            ring.sample_rate, ring.channels,
+            device_sample_rate,
+            device_channels,
+            ring.sample_rate,
+            ring.channels,
             ring.sample_rate as f64 / device_sample_rate as f64,
         );
 
@@ -579,14 +745,39 @@ impl AudioOutput {
             stream: SendStream(Some(stream)),
             playing,
             spectrum: spectrum_result,
+            scope: scope_tap,
             spectrum_wakeup,
+            fade,
+            device_sample_rate,
+            error_flag,
         })
+    }
+
+    /// Begin a pop-free fade of the output gain toward `target` (阶段 2.3).
+    pub fn fade_to(&self, target: f32, duration_ms: u32) {
+        self.fade
+            .fade_to(target, duration_ms, self.device_sample_rate);
+    }
+
+    /// Jump the fade gain instantly (arm point for fade-ins from silence).
+    pub fn snap_fade(&self, value: f32) {
+        self.fade.snap(value);
+    }
+
+    /// Take the device-error flag (true if the stream reported an error since
+    /// the last call). The app layer uses this to fall back to the default
+    /// device (阶段 2.1).
+    pub fn take_output_error(&self) -> bool {
+        self.error_flag
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
     }
 
     pub fn stop(&mut self) {
         self.spectrum_wakeup.request_shutdown();
         self.stream.0.take();
         *self.playing.lock() = false;
+        // 阶段 4.4: 清空示波器环，避免下次播放前快照到陈旧波形。
+        self.scope.clear();
     }
 
     pub fn is_playing(&self) -> bool {

@@ -11,17 +11,15 @@
 //! The ring bench uses a 60 s capacity so the buffer never fills during the
 //! measurement window, isolating the copy cost from the "ring full" early-return.
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, black_box, criterion_group, criterion_main};
 use std::sync::Arc;
+use tt_core::AudioBuffer;
 use tt_core::dsp::DspChain;
 use tt_core::dsp::spectrum::SpectrumAnalyzer;
 use tt_core::output::{AtomicVolume, PlaybackRing};
-use tt_core::AudioBuffer;
 
 fn signal(frames: usize) -> Vec<f32> {
-    (0..frames)
-        .map(|i| (i as f32 * 0.01).sin() * 0.5)
-        .collect()
+    (0..frames).map(|i| (i as f32 * 0.01).sin() * 0.5).collect()
 }
 
 fn bench_dsp_chain(c: &mut Criterion) {
@@ -32,9 +30,7 @@ fn bench_dsp_chain(c: &mut Criterion) {
         ch.copy_from_slice(&wave);
     }
     c.bench_function("dsp_chain_process_1024f_stereo", |b| {
-        b.iter(|| {
-            black_box(chain.process(black_box(&mut buf)))
-        })
+        b.iter(|| black_box(chain.process(black_box(&mut buf))))
     });
 }
 
@@ -42,9 +38,7 @@ fn bench_spectrum(c: &mut Criterion) {
     let mut analyzer = SpectrumAnalyzer::new(2048, 256, 44100, 0.85);
     analyzer.feed_interleaved(&signal(2048));
     c.bench_function("spectrum_analyze_2048", |b| {
-        b.iter(|| {
-            black_box(analyzer.analyze().clone())
-        })
+        b.iter(|| black_box(analyzer.analyze().clone()))
     });
 }
 
@@ -54,9 +48,7 @@ fn bench_ring_write(c: &mut Criterion) {
     let ring = PlaybackRing::new(44100, 2, 60.0, volume);
     let samples = signal(2048); // 1024 stereo frames interleaved
     c.bench_function("ring_write_1024f_stereo", |b| {
-        b.iter(|| {
-            black_box(ring.write(black_box(&samples)))
-        })
+        b.iter(|| black_box(ring.write(black_box(&samples))))
     });
 }
 

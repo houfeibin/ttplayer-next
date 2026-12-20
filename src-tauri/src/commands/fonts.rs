@@ -117,7 +117,9 @@ fn scan_dir(root: &Path, out: &mut Vec<FontEntry>) {
     if !root.is_dir() {
         return;
     }
-    let Ok(entries) = std::fs::read_dir(root) else { return };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -152,7 +154,12 @@ fn system_font_dirs() -> Vec<PathBuf> {
         }
         // Windows 用户级字体（User fonts）
         if let Some(appdata) = std::env::var_os("LOCALAPPDATA") {
-            dirs.push(PathBuf::from(appdata).join("Microsoft").join("Windows").join("Fonts"));
+            dirs.push(
+                PathBuf::from(appdata)
+                    .join("Microsoft")
+                    .join("Windows")
+                    .join("Fonts"),
+            );
         }
     }
     #[cfg(target_os = "macos")]
@@ -206,8 +213,7 @@ fn ensure_copied(source: &str) -> Result<FontSelection, String> {
         return Err("字体路径无效".into());
     };
     let font_dir = fonts_dir();
-    std::fs::create_dir_all(&font_dir)
-        .map_err(|e| format!("创建字体目录失败: {e}"))?;
+    std::fs::create_dir_all(&font_dir).map_err(|e| format!("创建字体目录失败: {e}"))?;
 
     let dest = font_dir.join(file_name);
     if src.exists() {
@@ -233,11 +239,7 @@ fn ensure_copied(source: &str) -> Result<FontSelection, String> {
 /// 扫描所有候选（用户目录 + 系统目录），供设置选择。内部复用同一扫描逻辑。
 fn scan_all() -> Vec<FontEntry> {
     let settings = load_settings();
-    let mut dirs: Vec<PathBuf> = settings
-        .source_dirs
-        .iter()
-        .map(PathBuf::from)
-        .collect();
+    let mut dirs: Vec<PathBuf> = settings.source_dirs.iter().map(PathBuf::from).collect();
     dirs.extend(system_font_dirs());
 
     let mut out: Vec<FontEntry> = Vec::new();
@@ -270,8 +272,7 @@ pub fn fonts_add_source_dir(_app: tauri::AppHandle, dir: String) -> Result<bool,
         return Ok(true); // 已存在，幂等
     }
     settings.source_dirs.push(dir);
-    persist_settings(&settings)
-        .map_err(|e| format!("保存失败: {e}"))?;
+    persist_settings(&settings).map_err(|e| format!("保存失败: {e}"))?;
     Ok(true)
 }
 
@@ -280,8 +281,7 @@ pub fn fonts_add_source_dir(_app: tauri::AppHandle, dir: String) -> Result<bool,
 pub fn fonts_remove_source_dir(_app: tauri::AppHandle, dir: String) -> Result<bool, String> {
     let mut settings = load_settings();
     settings.source_dirs.retain(|d| d != &dir);
-    persist_settings(&settings)
-        .map_err(|e| format!("保存失败: {e}"))?;
+    persist_settings(&settings).map_err(|e| format!("保存失败: {e}"))?;
     Ok(true)
 }
 
@@ -294,17 +294,27 @@ pub fn fonts_get_settings(_state: State<'_, AppState>) -> FontSettings {
 /// 设置全局界面字体。`family` 为扫描列表中某字体的 family 名；`None` 时恢复默认。
 /// 会将该字体（按 family 从扫描结果解析源文件）拷贝进应用数据目录持久化。
 #[tauri::command]
-pub fn fonts_set_global(app: tauri::AppHandle, family: Option<String>) -> Result<FontSettings, String> {
+pub fn fonts_set_global(
+    app: tauri::AppHandle,
+    family: Option<String>,
+) -> Result<FontSettings, String> {
     set_font(app, family, true)
 }
 
 /// 设置歌词字体。`family=None` 时恢复默认。
 #[tauri::command]
-pub fn fonts_set_lyrics(app: tauri::AppHandle, family: Option<String>) -> Result<FontSettings, String> {
+pub fn fonts_set_lyrics(
+    app: tauri::AppHandle,
+    family: Option<String>,
+) -> Result<FontSettings, String> {
     set_font(app, family, false)
 }
 
-fn set_font(app: tauri::AppHandle, family: Option<String>, is_global: bool) -> Result<FontSettings, String> {
+fn set_font(
+    app: tauri::AppHandle,
+    family: Option<String>,
+    is_global: bool,
+) -> Result<FontSettings, String> {
     let mut settings = load_settings();
     let persisted = match family {
         Some(f) => {
@@ -324,8 +334,7 @@ fn set_font(app: tauri::AppHandle, family: Option<String>, is_global: bool) -> R
     } else {
         settings.lyrics_font = persisted;
     }
-    persist_settings(&settings)
-        .map_err(|e| format!("保存失败: {e}"))?;
+    persist_settings(&settings).map_err(|e| format!("保存失败: {e}"))?;
 
     let _ = app.emit("fonts-settings-changed", &settings);
     Ok(settings)
@@ -337,8 +346,7 @@ pub fn fonts_reset(app: tauri::AppHandle) -> Result<FontSettings, String> {
     let mut settings = load_settings();
     settings.global_font = None;
     settings.lyrics_font = None;
-    persist_settings(&settings)
-        .map_err(|e| format!("保存失败: {e}"))?;
+    persist_settings(&settings).map_err(|e| format!("保存失败: {e}"))?;
     let _ = app.emit("fonts-settings-changed", &settings);
     Ok(settings)
 }

@@ -1,12 +1,12 @@
-use tt_common::{AudioFormat, SongMetadata};
 use crate::buffer::AudioBuffer;
 use std::path::Path;
+use tt_common::{AudioFormat, SongMetadata};
 
+pub mod ac3_adapter;
+pub mod ape_adapter;
+pub mod stub_codecs;
 pub mod symphonia_adapter;
 pub mod xmrs_adapter;
-pub mod ape_adapter;
-pub mod ac3_adapter;
-pub mod stub_codecs;
 
 /// Probe result for format detection
 #[derive(Debug, PartialEq, Eq)]
@@ -73,10 +73,7 @@ impl CodecRegistry {
 
     /// Probe all decoders, return the best match
     pub fn probe(&self, path: &Path) -> Option<&dyn AudioDecoder> {
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("");
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         let ext_lower = ext.to_lowercase();
 
         // Read magic bytes

@@ -1,0 +1,58 @@
+{
+  "name": "墨韵宣纸",
+  "version": "1.0",
+  "author": "TTPlayer",
+  "description": "中式文人水墨主题，深色墨底为基线，浅色宣纸版为配套",
+  "colors": {
+    "bg_primary": "#16130e",
+    "bg_secondary": "#211c14",
+    "bg_tertiary": "#2c261a",
+    "text_primary": "#e8e0d0",
+    "text_secondary": "#a09478",
+    "highlight": "#8c7853",
+    "accent": "#b03a2e",
+    "accent_hover": "#c74a3c",
+    "accent_light": "#dfa79c",
+    "progress_fill": "#b03a2e",
+    "progress_bg": "#211c14",
+    "border_color": "#3a3226",
+    "panel_bg": "#16130e",
+    "button_bg": "#211c14",
+    "button_hover": "#2c261a",
+    "spectrum_top": "#b03a2e",
+    "spectrum_bottom": "#7a2820",
+    "spectrum_peak": "#dfa79c"
+  },
+  "colors_light": {
+    "bg_primary": "#f5f1e8",
+    "bg_secondary": "#ede8db",
+    "bg_tertiary": "#e3dcc9",
+    "text_primary": "#2b2620",
+    "text_secondary": "#7a6f5f",
+    "highlight": "#6e5d3f",
+    "accent": "#b03a2e",
+    "accent_hover": "#c74a3c",
+    "accent_light": "#cf7b70",
+    "progress_fill": "#b03a2e",
+    "progress_bg": "#ddd5c2",
+    "border_color": "#d8cfba",
+    "panel_bg": "#f5f1e8",
+    "button_bg": "#e8e1d2",
+    "button_hover": "#ddd4bf",
+    "spectrum_top": "#b03a2e",
+    "spectrum_bottom": "#7a2820",
+    "spectrum_peak": "#cf7b70"
+  },
+  "layout": {
+    "player_width": 327,
+    "player_height": 186,
+    "border_radius": 6
+  },
+  "fonts": {
+    "title": "Georgia, STZhongsong, SimSun, 'Microsoft YaHei', serif",
+    "body": "'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "mono": "Consolas, 'Courier New', monospace"
+  },
+  "backgrounds": {},
+  "images": {}
+}

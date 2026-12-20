@@ -3,15 +3,17 @@ pub mod crossfade;
 pub mod equalizer;
 pub mod fade;
 pub mod replay_gain;
+pub mod scope;
 pub mod spectrum;
 pub mod surround;
 
 use crate::buffer::AudioBuffer;
-pub use equalizer::Equalizer;
 pub use equalizer::EQ_CENTER_FREQS;
-pub use fade::crossfade_mix;
+pub use equalizer::Equalizer;
 pub use fade::FadeProcessor;
+pub use fade::crossfade_mix;
 pub use replay_gain::ReplayGainProcessor;
+pub use scope::ScopeTap;
 pub use surround::SurroundProcessor;
 
 /// Audio DSP processor trait
@@ -21,19 +23,29 @@ pub trait AudioProcessor: Send + Sync {
     fn reset(&mut self) {}
     fn set_sample_rate(&mut self, _rate: u32) {}
     fn set_channels(&mut self, _channels: u16) {}
-    fn enabled(&self) -> bool { true }
+    fn enabled(&self) -> bool {
+        true
+    }
     fn set_enabled(&mut self, _enabled: bool) {}
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any;
 }
 
-/// Simple volume control
+/// Simple volume + balance control (阶段 2.2).
+///
+/// Balance uses a linear pan law: it attenuates the opposite channel and
+/// never amplifies, so the overall loudness shifts gently instead of
+/// clipping. `pan` ∈ [-1.0, +1.0]; 0.0 = center (unity both channels).
 pub struct VolumeProcessor {
     gain: f32,
+    pan: f32,
 }
 
 impl VolumeProcessor {
     pub fn new() -> Self {
-        Self { gain: 1.0 }
+        Self {
+            gain: 1.0,
+            pan: 0.0,
+        }
     }
 
     pub fn set_volume(&mut self, volume: f32) {
@@ -43,19 +55,56 @@ impl VolumeProcessor {
     pub fn volume(&self) -> f32 {
         self.gain
     }
+
+    pub fn set_pan(&mut self, pan: f32) {
+        self.pan = pan.clamp(-1.0, 1.0);
+    }
+
+    pub fn pan(&self) -> f32 {
+        self.pan
+    }
+
+    /// Per-channel gain for the current pan (index 0 = front left, 1 = front
+    /// right; channels beyond stereo are untouched).
+    #[inline]
+    fn channel_gain(&self, channel: usize) -> f32 {
+        if self.pan < 0.0 {
+            // Panning left: attenuate the right channel.
+            if channel == 1 { 1.0 + self.pan } else { 1.0 }
+        } else {
+            // Panning right: attenuate the left channel.
+            if channel == 0 { 1.0 - self.pan } else { 1.0 }
+        }
+    }
 }
 
 impl AudioProcessor for VolumeProcessor {
-    fn name(&self) -> &'static str { "volume" }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
+    fn name(&self) -> &'static str {
+        "volume"
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
 
     fn process(&mut self, buffer: &mut AudioBuffer) -> anyhow::Result<()> {
-        if (self.gain - 1.0).abs() < f32::EPSILON {
+        let pan_active = self.pan.abs() > f32::EPSILON;
+        if (self.gain - 1.0).abs() < f32::EPSILON && !pan_active {
             return Ok(());
         }
-        for ch in buffer.data.iter_mut() {
-            for sample in ch.iter_mut() {
-                *sample *= self.gain;
+        for (idx, ch) in buffer.data.iter_mut().enumerate() {
+            let cg = if pan_active {
+                self.channel_gain(idx)
+            } else {
+                1.0
+            };
+            if cg == 1.0 {
+                for sample in ch.iter_mut() {
+                    *sample *= self.gain;
+                }
+            } else {
+                for sample in ch.iter_mut() {
+                    *sample *= self.gain * cg;
+                }
             }
         }
         Ok(())
@@ -63,6 +112,7 @@ impl AudioProcessor for VolumeProcessor {
 
     fn reset(&mut self) {
         self.gain = 1.0;
+        self.pan = 0.0;
     }
 }
 
@@ -185,6 +235,56 @@ mod tests {
         v.set_volume(0.25);
         v.reset();
         assert_eq!(v.volume(), 1.0);
+        assert_eq!(v.pan(), 0.0, "reset also recenters balance");
+    }
+
+    #[test]
+    fn pan_attenuates_opposite_channel_never_amplifies() {
+        let mut v = VolumeProcessor::new();
+
+        // Full left: right channel silenced, left untouched.
+        v.set_pan(-1.0);
+        let mut buf = filled_buffer(2, 8, 0.5);
+        v.process(&mut buf).unwrap();
+        assert!(
+            (buf.data[0][0] - 0.5).abs() < 1e-6,
+            "left untouched at pan=-1"
+        );
+        assert_eq!(buf.data[1][0], 0.0, "right silenced at pan=-1");
+
+        // Full right: mirrored.
+        v.set_pan(1.0);
+        let mut buf = filled_buffer(2, 8, 0.5);
+        v.process(&mut buf).unwrap();
+        assert_eq!(buf.data[0][0], 0.0, "left silenced at pan=+1");
+        assert!((buf.data[1][0] - 0.5).abs() < 1e-6);
+
+        // Half right: left at half gain, right untouched.
+        v.set_pan(0.5);
+        let mut buf = filled_buffer(2, 8, 0.5);
+        v.process(&mut buf).unwrap();
+        assert!((buf.data[0][0] - 0.25).abs() < 1e-6);
+        assert!((buf.data[1][0] - 0.5).abs() < 1e-6);
+
+        // Center is passthrough.
+        v.set_pan(0.0);
+        let mut buf = filled_buffer(2, 8, 0.5);
+        v.process(&mut buf).unwrap();
+        assert!((buf.data[0][0] - 0.5).abs() < 1e-6);
+        assert!((buf.data[1][0] - 0.5).abs() < 1e-6);
+
+        // Pan clamps.
+        v.set_pan(5.0);
+        assert_eq!(v.pan(), 1.0);
+        v.set_pan(-5.0);
+        assert_eq!(v.pan(), -1.0);
+
+        // Channels beyond stereo are untouched by pan.
+        v.set_pan(-1.0);
+        let mut buf = filled_buffer(4, 8, 0.5);
+        v.process(&mut buf).unwrap();
+        assert_eq!(buf.data[2][0], 0.5, "channel 2 unaffected by pan");
+        assert_eq!(buf.data[3][0], 0.5, "channel 3 unaffected by pan");
     }
 
     #[test]

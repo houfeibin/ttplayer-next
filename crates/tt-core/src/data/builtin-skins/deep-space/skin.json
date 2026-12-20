@@ -1,0 +1,58 @@
+{
+  "name": "极夜深空",
+  "version": "1.0",
+  "author": "TTPlayer",
+  "description": "OLED 纯黑 + 冰蓝的现代科技主题，昼版为配套浅色",
+  "colors": {
+    "bg_primary": "#000000",
+    "bg_secondary": "#0a0e14",
+    "bg_tertiary": "#141a24",
+    "text_primary": "#e6f1ff",
+    "text_secondary": "#5a7a9a",
+    "highlight": "#ffffff",
+    "accent": "#38bdf8",
+    "accent_hover": "#7dd3fc",
+    "accent_light": "#bae6fd",
+    "progress_fill": "#38bdf8",
+    "progress_bg": "#10161f",
+    "border_color": "#1e2836",
+    "panel_bg": "#000000",
+    "button_bg": "#0e141c",
+    "button_hover": "#1a2430",
+    "spectrum_top": "#38bdf8",
+    "spectrum_bottom": "#0369a1",
+    "spectrum_peak": "#bae6fd"
+  },
+  "colors_light": {
+    "bg_primary": "#f4f6f8",
+    "bg_secondary": "#e9edf1",
+    "bg_tertiary": "#dde4ea",
+    "text_primary": "#16212b",
+    "text_secondary": "#51687a",
+    "highlight": "#1c2a36",
+    "accent": "#0284c7",
+    "accent_hover": "#0ea5e9",
+    "accent_light": "#4a9fd1",
+    "progress_fill": "#0284c7",
+    "progress_bg": "#d5dde4",
+    "border_color": "#c9d3db",
+    "panel_bg": "#f4f6f8",
+    "button_bg": "#e6ebef",
+    "button_hover": "#dae1e7",
+    "spectrum_top": "#0284c7",
+    "spectrum_bottom": "#075985",
+    "spectrum_peak": "#4a9fd1"
+  },
+  "layout": {
+    "player_width": 327,
+    "player_height": 186,
+    "border_radius": 4
+  },
+  "fonts": {
+    "title": "Inter, 'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "body": "Inter, 'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "mono": "'JetBrains Mono', Consolas, monospace"
+  },
+  "backgrounds": {},
+  "images": {}
+}

@@ -53,11 +53,11 @@ impl PlaybackState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlayMode {
-    Single,       // 播完停止
-    LoopOne,     // 单曲循环
-    Sequential,   // 顺序播完停止
-    Loop,         // 列表循环
-    Random,       // 随机
+    Single,     // 播完停止
+    LoopOne,    // 单曲循环
+    Sequential, // 顺序播完停止
+    Loop,       // 列表循环
+    Random,     // 随机
 }
 
 /// Song metadata
@@ -111,6 +111,37 @@ impl Default for SongMetadata {
     }
 }
 
+/// CUE sub-track playback boundary (阶段 2.4).
+///
+/// Attached to a `TrackInfo` whose `path` points at a cue sheet (with a
+/// `#<track-no>` fragment appended for uniqueness). The player opens
+/// `file` at `start_ms` and treats `end_ms` as the EOF boundary.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CueTrack {
+    /// 1-based track number from the cue sheet.
+    pub number: u32,
+    /// Absolute path of the underlying audio file.
+    pub file: String,
+    pub start_ms: u64,
+    /// `None` = play to end of file (last track in the sheet).
+    pub end_ms: Option<u64>,
+    pub title: String,
+    pub artist: String,
+}
+
+impl Default for CueTrack {
+    fn default() -> Self {
+        Self {
+            number: 0,
+            file: String::new(),
+            start_ms: 0,
+            end_ms: None,
+            title: String::new(),
+            artist: String::new(),
+        }
+    }
+}
+
 /// Track info returned to frontend
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrackInfo {
@@ -120,6 +151,10 @@ pub struct TrackInfo {
     pub duration_ms: u64,
     #[serde(rename = "fileSize")]
     pub file_size: u64,
+    /// Present when this item was expanded from a CUE sheet (阶段 2.4).
+    /// `#[serde(default)]` keeps old playlist JSON files loadable.
+    #[serde(default)]
+    pub cue: Option<CueTrack>,
 }
 
 impl TrackInfo {
@@ -152,6 +187,7 @@ impl TrackInfo {
             metadata: SongMetadata::default(),
             duration_ms: 0,
             file_size: 0,
+            cue: None,
         }
     }
 }
@@ -211,4 +247,48 @@ impl PlaybackError {
                 .unwrap_or(0),
         }
     }
+}
+
+/// A named user EQ preset persisted to `eq_profiles.json` (阶段 4.1).
+///
+/// Built-in presets live in the frontend only; this contract covers the
+/// user-saved profiles so the shape is shared across IPC.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EqProfile {
+    pub name: String,
+    /// 10 band gains in dB (-12 .. +12), ISO band order 31Hz..16kHz.
+    pub bands: Vec<f64>,
+    /// Preamp gain in dB (-12 .. +12).
+    pub preamp: f64,
+}
+
+/// On-disk wrapper for `eq_profiles.json`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct EqProfileFile {
+    #[serde(default)]
+    pub profiles: Vec<EqProfile>,
+}
+
+/// One played-track record persisted to `history.json` (阶段 4.2).
+///
+/// A track is only recorded when at least 50% was listened to.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    /// Absolute track path (cue items keep their `path#N` form).
+    pub path: String,
+    pub title: String,
+    pub artist: String,
+    /// Unix epoch ms when the record was written.
+    #[serde(rename = "playedAt")]
+    pub played_at: u64,
+    /// How long the track was actually listened to (ms).
+    #[serde(rename = "durationListenedMs")]
+    pub duration_listened_ms: u64,
+}
+
+/// On-disk wrapper for `history.json` (newest first, capped at 500).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HistoryFile {
+    #[serde(default)]
+    pub entries: Vec<HistoryEntry>,
 }

@@ -1,3 +1,4 @@
+use super::AudioProcessor;
 /// Surround sound effect: stereo image widening via Mid/Side (M/S) processing.
 ///
 /// TTPlayer's original "surround" knob (0-10) is essentially a stereo width enhancer.
@@ -12,7 +13,6 @@
 /// Depth 1.0 = original stereo, 2.0 = double width (≈TTPlayer "8"), 3.0 = max.
 /// For mono signals (1ch), no processing is applied.
 use crate::buffer::AudioBuffer;
-use super::AudioProcessor;
 
 /// Default max width (maps from TTPlayer 0-10 → 1.0-3.0 depth)
 const MAX_DEPTH: f32 = 3.0;
@@ -46,11 +46,16 @@ impl SurroundProcessor {
         self.enabled = self.depth > 1.01;
     }
 
-    pub fn depth(&self) -> f32 { self.depth }
+    pub fn depth(&self) -> f32 {
+        self.depth
+    }
 
     /// Convert 0-10 TTPlayer scale back to width
     pub fn width(&self) -> u8 {
-        ((self.depth - MIN_DEPTH) / (MAX_DEPTH - MIN_DEPTH) * 10.0).round().min(10.0).max(0.0) as u8
+        ((self.depth - MIN_DEPTH) / (MAX_DEPTH - MIN_DEPTH) * 10.0)
+            .round()
+            .min(10.0)
+            .max(0.0) as u8
     }
 }
 
@@ -62,12 +67,20 @@ fn soft_clip(x: f32) -> f32 {
 }
 
 impl AudioProcessor for SurroundProcessor {
-    fn name(&self) -> &'static str { "surround" }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any { self }
+    fn name(&self) -> &'static str {
+        "surround"
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
 
     fn process(&mut self, buffer: &mut AudioBuffer) -> anyhow::Result<()> {
-        if !self.enabled { return Ok(()); }
-        if buffer.channels != 2 { return Ok(()); }
+        if !self.enabled {
+            return Ok(());
+        }
+        if buffer.channels != 2 {
+            return Ok(());
+        }
 
         let depth = self.depth;
         let frames = buffer.frames;
@@ -90,7 +103,7 @@ impl AudioProcessor for SurroundProcessor {
             let side_wide = side * depth;
 
             // Mid/Side → L/R with soft-clip
-            left[i]  = soft_clip(mid + side_wide);
+            left[i] = soft_clip(mid + side_wide);
             right[i] = soft_clip(mid - side_wide);
         }
 
@@ -102,8 +115,12 @@ impl AudioProcessor for SurroundProcessor {
         self.enabled = false;
     }
 
-    fn enabled(&self) -> bool { self.enabled }
-    fn set_enabled(&mut self, e: bool) { self.enabled = e; }
+    fn enabled(&self) -> bool {
+        self.enabled
+    }
+    fn set_enabled(&mut self, e: bool) {
+        self.enabled = e;
+    }
 }
 
 #[cfg(test)]
@@ -201,7 +218,11 @@ mod tests {
         for i in 0..16 {
             // Pre-clip widened value would be ±0.3; soft-clip keeps sign + growth.
             assert!(buf.data[0][i] > 0.1, "left not widened: {}", buf.data[0][i]);
-            assert!(buf.data[1][i] < -0.1, "right not widened: {}", buf.data[1][i]);
+            assert!(
+                buf.data[1][i] < -0.1,
+                "right not widened: {}",
+                buf.data[1][i]
+            );
             assert!((buf.data[0][i] + buf.data[1][i]).abs() < 1e-6);
         }
     }

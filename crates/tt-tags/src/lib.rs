@@ -1,9 +1,9 @@
 use std::path::Path;
 
+use lofty::config::{ParseOptions, ParsingMode};
 use lofty::prelude::*;
 use lofty::probe::Probe;
 use lofty::tag::Accessor;
-use lofty::config::{ParseOptions, ParsingMode};
 use tt_common::SongMetadata;
 
 /// 构建宽松解析选项：使用 `ParsingMode::Relaxed` 模式。
@@ -70,37 +70,41 @@ pub fn read(path: &Path) -> anyhow::Result<SongMetadata> {
 
     // ── cover art ────────────────────────────────────────────
     let cover_art = tag.and_then(|t| {
-        t.pictures()
-            .first()
-            .and_then(|p| {
-                let mime_type = p.mime_type();
-                let Some(mime) = mime_type.as_ref() else { return None };
-                // Only return common web/browser-safe image types
-                match mime.as_str() {
-                    "image/jpeg" | "image/png" | "image/webp" | "image/bmp" => {
-                        let data = p.data();
-                        use base64::Engine;
-                        let b64 = base64::engine::general_purpose::STANDARD.encode(data);
-                        Some(format!("data:{};base64,{}", mime, b64))
-                    }
-                    _ => None,
+        t.pictures().first().and_then(|p| {
+            let mime_type = p.mime_type();
+            let Some(mime) = mime_type.as_ref() else {
+                return None;
+            };
+            // Only return common web/browser-safe image types
+            match mime.as_str() {
+                "image/jpeg" | "image/png" | "image/webp" | "image/bmp" => {
+                    let data = p.data();
+                    use base64::Engine;
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(data);
+                    Some(format!("data:{};base64,{}", mime, b64))
                 }
-            })
+                _ => None,
+            }
+        })
     });
 
     // ── replay gain ──────────────────────────────────────────
     let replay_gain = {
         let track_gain = tag.and_then(|t| {
-            t.get_strings(&lofty::tag::ItemKey::ReplayGainTrackGain).next()
+            t.get_strings(&lofty::tag::ItemKey::ReplayGainTrackGain)
+                .next()
         });
         let track_peak = tag.and_then(|t| {
-            t.get_strings(&lofty::tag::ItemKey::ReplayGainTrackPeak).next()
+            t.get_strings(&lofty::tag::ItemKey::ReplayGainTrackPeak)
+                .next()
         });
         let album_gain = tag.and_then(|t| {
-            t.get_strings(&lofty::tag::ItemKey::ReplayGainAlbumGain).next()
+            t.get_strings(&lofty::tag::ItemKey::ReplayGainAlbumGain)
+                .next()
         });
         let album_peak = tag.and_then(|t| {
-            t.get_strings(&lofty::tag::ItemKey::ReplayGainAlbumPeak).next()
+            t.get_strings(&lofty::tag::ItemKey::ReplayGainAlbumPeak)
+                .next()
         });
 
         if track_gain.is_some() || album_gain.is_some() {
@@ -108,15 +112,11 @@ pub fn read(path: &Path) -> anyhow::Result<SongMetadata> {
                 track_gain: track_gain
                     .and_then(|s| s.trim_end_matches(" dB").parse().ok())
                     .unwrap_or(0.0),
-                track_peak: track_peak
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(1.0),
+                track_peak: track_peak.and_then(|s| s.parse().ok()).unwrap_or(1.0),
                 album_gain: album_gain
                     .and_then(|s| s.trim_end_matches(" dB").parse().ok())
                     .unwrap_or(0.0),
-                album_peak: album_peak
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(1.0),
+                album_peak: album_peak.and_then(|s| s.parse().ok()).unwrap_or(1.0),
             })
         } else {
             None
@@ -147,7 +147,10 @@ pub fn read(path: &Path) -> anyhow::Result<SongMetadata> {
 
 /// Write metadata tags to an audio file.
 /// Only writes non-empty fields. Uses lofty 0.21 TagExt.
-pub fn write(path: &Path, updates: &std::collections::HashMap<String, String>) -> anyhow::Result<()> {
+pub fn write(
+    path: &Path,
+    updates: &std::collections::HashMap<String, String>,
+) -> anyhow::Result<()> {
     use lofty::prelude::*;
     use lofty::tag::ItemKey;
 
@@ -157,7 +160,8 @@ pub fn write(path: &Path, updates: &std::collections::HashMap<String, String>) -
         .read()
         .map_err(|e| anyhow::anyhow!("Failed to read tags: {}", e))?;
 
-    let tag = tagged_file.primary_tag_mut()
+    let tag = tagged_file
+        .primary_tag_mut()
         .ok_or_else(|| anyhow::anyhow!("No writable tag found"))?;
 
     for (key, value) in updates {
@@ -303,10 +307,16 @@ pub fn read_batch(paths: &[String]) -> Vec<BatchTagResult> {
                 Ok(m) => {
                     let mut view: BatchTagView = m.into();
                     view.path = p.clone();
-                    BatchTagResult { ok: view, err: None }
+                    BatchTagResult {
+                        ok: view,
+                        err: None,
+                    }
                 }
                 Err(e) => BatchTagResult {
-                    ok: BatchTagView { path: p.clone(), ..Default::default() },
+                    ok: BatchTagView {
+                        path: p.clone(),
+                        ..Default::default()
+                    },
                     err: Some(e.to_string()),
                 },
             }

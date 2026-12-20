@@ -5,6 +5,8 @@ import { seek } from '@/utils/ipc';
 
 export default function FullscreenLyrics() {
   const { lines, currentIndex, progress, hasLyrics, addOffset } = useLyricsStore();
+  // 与标准模式歌词面板一致：接入用户设置的歌词未唱颜色
+  const inactiveColor = useLyricsStore((s) => s.inactiveColor);
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
@@ -24,7 +26,9 @@ export default function FullscreenLyrics() {
     (e: React.WheelEvent) => {
       if (!hasLyrics) return;
       e.preventDefault();
-      addOffset(e.deltaY > 0 ? -500 : 500);
+      // 阶段 3.1: ±500ms per tick, Shift for fine ±100ms（与 LyricsPanel 一致）
+      const step = e.shiftKey ? 100 : 500;
+      addOffset(e.deltaY > 0 ? -step : step);
     },
     [hasLyrics, addOffset],
   );
@@ -38,7 +42,11 @@ export default function FullscreenLyrics() {
   }
 
   return (
-    <div className="fs-lyrics-section" onWheel={handleWheel}>
+    <div
+      className="fs-lyrics-section"
+      style={{ '--lyrics-inactive-color': inactiveColor } as React.CSSProperties}
+      onWheel={handleWheel}
+    >
       <div className="fs-lyrics-spacer" />
       {lines.map((line: LrcLine, i: number) => {
         const isActive = i === currentIndex;

@@ -126,7 +126,7 @@
 
 .error {
   text-align: center;
-  color: #ef4444;
+  color: var(--color-danger, #ef4444);
   padding: 20px;
   font-size: 13px;
 }

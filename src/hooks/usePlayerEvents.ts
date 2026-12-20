@@ -24,6 +24,7 @@ export function usePlayerEvents() {
   const setCurrentIndex = usePlaylistStore((s) => s.setCurrentIndex);
   const loadMetas = usePlaylistStore((s) => s.loadMetas);
   const setLyricsTiming = useLyricsStore((s) => s.setTiming);
+  const syncLyricsOffset = useLyricsStore((s) => s.syncOffset);
 
   const eofAtRef = useRef(0);
   const crossfadeActiveRef = useRef(false);
@@ -44,7 +45,11 @@ export function usePlayerEvents() {
       .then((pl) => {
         if (pl?.items) {
           setItems(
-            pl.items.map((it) => ({ path: it.path, format: it.format, name: pathToName(it.path) })),
+            pl.items.map((it) => ({
+              path: it.path,
+              format: it.format,
+              name: it.name ?? pathToName(it.path),
+            })),
             pl.currentIndex ?? -1,
           );
         }
@@ -74,7 +79,7 @@ export function usePlayerEvents() {
                 pl.items.map((it) => ({
                   path: it.path,
                   format: it.format,
-                  name: pathToName(it.path),
+                  name: it.name ?? pathToName(it.path),
                 })),
                 pl.currentIndex ?? -1,
               );
@@ -166,7 +171,7 @@ export function usePlayerEvents() {
                 pl.items.map((it) => ({
                   path: it.path,
                   format: it.format,
-                  name: pathToName(it.path),
+                  name: it.name ?? pathToName(it.path),
                 })),
                 pl.currentIndex ?? -1,
               );
@@ -182,6 +187,9 @@ export function usePlayerEvents() {
         // 原子更新 index 与 progress（同一后端 tick），避免原生 subscribe
         // 捕获 index 已变但 progress 仍是上句末尾值的中间态（桌面歌词切句误亮）。
         setLyricsTiming(p.lyrics.index, p.lyrics.progress);
+        // 阶段 3.1: mirror the backend's user offset (it resets to 0 on
+        // track change and clamps ±60s — this keeps the badge in sync).
+        if (p.lyrics.offsetMs !== undefined) syncLyricsOffset(p.lyrics.offsetMs);
       }
     }).then((fn) => {
       unlisten = fn;
@@ -190,5 +198,5 @@ export function usePlayerEvents() {
     return () => {
       unlisten?.();
     };
-  }, [applyEventPayload, setItems, setCurrentIndex, loadMetas, setLyricsTiming]);
+  }, [applyEventPayload, setItems, setCurrentIndex, loadMetas, setLyricsTiming, syncLyricsOffset]);
 }

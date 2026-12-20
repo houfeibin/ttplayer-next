@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 use tokio::task;
 
 use crate::output::AudioOutput;
@@ -7,10 +8,51 @@ use tt_common::{ErrorKind, PlaybackError, PlaybackState};
 
 use super::state_to_code;
 
+/// Micro-fade duration for pause/seek/stop pop suppression (阶段 2.3).
+const MICRO_FADE_MS: u32 = 15;
+/// How long the command thread waits for the fade ramp to reach the output
+/// before tearing the stream down (ramp + one callback buffer of margin).
+const MICRO_FADE_SETTLE_MS: u64 = 20;
+
 impl super::AudioPipeline {
+    /// Apply a micro fade-out to the current output unless a crossfade is in
+    /// progress (per the upgrade plan: never stack two fades). Returns true
+    /// when a fade was armed (caller must then let it settle).
+    fn micro_fade_out(&self) -> bool {
+        if self.crossfade_pending.load(Ordering::Relaxed) {
+            return false;
+        }
+        let armed = self
+            .output_slot
+            .lock()
+            .as_ref()
+            .map(|o| o.fade_to(0.0, MICRO_FADE_MS))
+            .is_some();
+        if armed {
+            std::thread::sleep(Duration::from_millis(MICRO_FADE_SETTLE_MS));
+        }
+        armed
+    }
+
     /// Open and start playing. Returns immediately.
     pub fn open_and_play(&mut self, path: &Path) -> anyhow::Result<()> {
+        // Plain (whole-file) playback clears any CUE sub-track span.
+        *self.cue_span.lock() = None;
         self.open_and_play_at(path, 0)
+    }
+
+    /// Open a CUE sub-track (阶段 2.4): decode `path` from `start_ms` and stop
+    /// at `end_ms` (None = play to EOF). The reported duration/position are
+    /// relative to the sub-track, so the progress bar and crossfade window
+    /// operate on the sub-track length, not the image length.
+    pub fn open_and_play_track(
+        &mut self,
+        path: &Path,
+        start_ms: u64,
+        end_ms: Option<u64>,
+    ) -> anyhow::Result<()> {
+        *self.cue_span.lock() = end_ms.map(|e| (start_ms, e));
+        self.open_and_play_at(path, start_ms)
     }
 
     /// Classify an `anyhow::Error` into an `ErrorKind` by inspecting the
@@ -43,7 +85,8 @@ impl super::AudioPipeline {
         // a stale error while the new track is loading.
         self.clear_error();
 
-        self.state.store(state_to_code(PlaybackState::Loading), Ordering::Relaxed);
+        self.state
+            .store(state_to_code(PlaybackState::Loading), Ordering::Relaxed);
         *self.current_file.lock() = Some(path.to_path_buf());
         self.crossfade_pending.store(false, Ordering::Relaxed);
         *self.crossfade_rx.lock() = None;
@@ -66,10 +109,14 @@ impl super::AudioPipeline {
         task::spawn_blocking(move || {
             if let Ok(tags) = tt_tags::read(&tags_path) {
                 // 校验：仅当 current_file 仍是原路径时才写入 metadata
-                let is_current = current_file_slot.lock().as_ref()
+                let is_current = current_file_slot
+                    .lock()
+                    .as_ref()
                     .map(|p| p == &tags_path)
                     .unwrap_or(false);
-                if !is_current { return; }
+                if !is_current {
+                    return;
+                }
                 if let Some(ref rg) = tags.replay_gain {
                     if let Some(rg_proc) = dsp_chain_slot.lock().replay_gain() {
                         rg_proc.set_from_rg(rg);
@@ -95,6 +142,8 @@ impl super::AudioPipeline {
         let crossfade_rx = self.crossfade_rx.clone();
         let next_provider = self.next_provider.clone();
         let last_error_slot = self.last_error.clone();
+        let output_device_name = self.output_device_name.clone();
+        let cue_span_slot = self.cue_span.clone();
         // Clone before moving into the spawn_blocking closure — the watchdog
         // below also needs these values.
         let last_error_for_watchdog = last_error_slot.clone();
@@ -105,10 +154,21 @@ impl super::AudioPipeline {
             let last_error_clone = last_error_slot.clone();
             let track_path_for_err = path_for_error.clone();
             if let Err(e) = Self::bg_play_at(
-                path_buf, seek_ms, state, volume, duration,
-                dsp_chain, ring_slot, output_slot,
-                crossfade_enabled, crossfade_ms, crossfade_pending, crossfade_rx,
+                path_buf,
+                seek_ms,
+                state,
+                volume,
+                duration,
+                dsp_chain,
+                ring_slot,
+                output_slot,
+                crossfade_enabled,
+                crossfade_ms,
+                crossfade_pending,
+                crossfade_rx,
                 next_provider,
+                output_device_name,
+                cue_span_slot,
                 last_error_slot,
                 path_for_error,
             ) {
@@ -153,17 +213,23 @@ impl super::AudioPipeline {
         }
         *self.ring_slot.lock() = None;
         *self.current_file.lock() = None;
+        *self.cue_span.lock() = None;
         self.crossfade_pending.store(false, Ordering::Relaxed);
         *self.crossfade_rx.lock() = None;
-        self.state.store(state_to_code(PlaybackState::Stopped), Ordering::Relaxed);
+        self.state
+            .store(state_to_code(PlaybackState::Stopped), Ordering::Relaxed);
     }
 
     pub fn pause(&mut self) {
         if self.state.load(Ordering::Relaxed) == state_to_code(PlaybackState::Playing) {
+            // 阶段 2.3: ramp the output gain to 0 before stopping the stream so
+            // the interruption never lands mid-waveform (pop-free pause).
+            self.micro_fade_out();
             if let Some(ref mut output) = *self.output_slot.lock() {
                 output.stop();
             }
-            self.state.store(state_to_code(PlaybackState::Paused), Ordering::Relaxed);
+            self.state
+                .store(state_to_code(PlaybackState::Paused), Ordering::Relaxed);
         }
     }
 
@@ -171,19 +237,31 @@ impl super::AudioPipeline {
         if self.state.load(Ordering::Relaxed) == state_to_code(PlaybackState::Paused) {
             let ring = self.ring_slot.lock().clone();
             if let Some(ring) = ring {
-                if let Ok(output) = AudioOutput::start(ring) {
+                // 阶段 2.1: honor the requested output device on resume.
+                let device_name = self.output_device_name.lock().clone();
+                if let Ok(output) = AudioOutput::start_on_device(ring, Some(&device_name)) {
+                    // 阶段 2.3: fade back in from silence over MICRO_FADE_MS.
+                    output.snap_fade(0.0);
+                    output.fade_to(1.0, MICRO_FADE_MS);
                     *self.output_slot.lock() = Some(output);
-                    self.state.store(state_to_code(PlaybackState::Playing), Ordering::Relaxed);
+                    self.state
+                        .store(state_to_code(PlaybackState::Playing), Ordering::Relaxed);
                 }
             }
         }
     }
 
-    pub fn stop(&mut self) { self.stop_inner(); }
+    pub fn stop(&mut self) {
+        // 阶段 2.3: pop-free stop (skipped while a crossfade is mixing).
+        self.micro_fade_out();
+        self.stop_inner();
+    }
 
     pub fn seek(&mut self, position_ms: u64) -> anyhow::Result<()> {
         let path = self.current_file.lock().clone();
         if let Some(path) = path {
+            // 阶段 2.3: fade out before the ring is torn down (pop-free seek).
+            self.micro_fade_out();
             self.open_and_play_at(&path, position_ms)?;
             return Ok(());
         }

@@ -13,7 +13,7 @@
 /// without one for public lyrics.
 use crate::lyrics::crypto::qq_decrypt_verbatim;
 use crate::lyrics::lrc_convert::qrc_to_enhanced_lrc;
-use crate::lyrics::parser::{parse_lrc, LrcFile};
+use crate::lyrics::parser::{LrcFile, parse_lrc};
 use crate::lyrics::provider::{LyricSearchResult, LyricsProvider, QQMUSIC_SOURCE};
 use anyhow::Result;
 use base64::Engine;

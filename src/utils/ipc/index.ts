@@ -4,6 +4,7 @@ export * from './dialog';
 export * from './eq';
 export * from './fileProperties';
 export * from './fonts';
+export * from './history';
 export * from './library';
 export * from './lyrics';
 export * from './player';

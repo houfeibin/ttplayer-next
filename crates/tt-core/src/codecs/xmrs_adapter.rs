@@ -42,8 +42,7 @@ impl AudioDecoder for XmrsDecoder {
     fn open(&self, path: &Path) -> anyhow::Result<Box<dyn DecoderInstance>> {
         let data = std::fs::read(path)?;
 
-        let module = Module::load(&data)
-            .map_err(|e| anyhow::anyhow!("xmrs import error: {e}"))?;
+        let module = Module::load(&data).map_err(|e| anyhow::anyhow!("xmrs import error: {e}"))?;
         let title = module.name.clone();
         let origin = format!("{:?}", module.origin);
 
@@ -93,9 +92,7 @@ struct XmrsInstance {
 impl DecoderInstance for XmrsInstance {
     fn decode(&mut self) -> anyhow::Result<Option<AudioBuffer>> {
         if self.samples.is_empty() {
-            return Ok(Some(AudioBuffer::new(
-                self.channels, 0, self.sample_rate,
-            )));
+            return Ok(Some(AudioBuffer::new(self.channels, 0, self.sample_rate)));
         }
 
         // Return the longest sample as initial decode for verification
@@ -149,21 +146,21 @@ impl DecoderInstance for XmrsInstance {
 /// Convert xmrs SampleDataType to f32
 fn sample_data_to_f32(data: &SampleDataType) -> Vec<f32> {
     match data {
-        SampleDataType::Mono8(samples) => {
-            samples.iter().map(|&s| s as f32 / 128.0).collect()
-        }
-        SampleDataType::Mono16(samples) => {
-            samples.iter().map(|&s| s as f32 / 32768.0).collect()
-        }
+        SampleDataType::Mono8(samples) => samples.iter().map(|&s| s as f32 / 128.0).collect(),
+        SampleDataType::Mono16(samples) => samples.iter().map(|&s| s as f32 / 32768.0).collect(),
         SampleDataType::Stereo8(samples) => {
             // Return left channel only for simplicity
-            samples.iter().step_by(2).map(|&s| s as f32 / 128.0).collect()
+            samples
+                .iter()
+                .step_by(2)
+                .map(|&s| s as f32 / 128.0)
+                .collect()
         }
-        SampleDataType::Stereo16(samples) => {
-            samples.iter().step_by(2).map(|&s| s as f32 / 32768.0).collect()
-        }
-        SampleDataType::StereoFloat(samples) => {
-            samples.iter().step_by(2).copied().collect()
-        }
+        SampleDataType::Stereo16(samples) => samples
+            .iter()
+            .step_by(2)
+            .map(|&s| s as f32 / 32768.0)
+            .collect(),
+        SampleDataType::StereoFloat(samples) => samples.iter().step_by(2).copied().collect(),
     }
 }

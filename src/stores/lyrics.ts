@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { LrcLine, LyricSearchResult } from '@/utils/ipc';
+import { lyricsSetOffset } from '@/utils/ipc/lyrics';
+import { logWarn } from '@/utils/logger';
 
 export type LyricsTextAlign = 'left' | 'center' | 'right';
 
@@ -29,8 +31,15 @@ interface LyricsState {
    *  中间态（否则桌面歌词会在切句瞬间整行误亮）。 */
   setTiming: (index: number | null, progress: number) => void;
   setHasLyrics: (has: boolean) => void;
+  /** User-intent setter (wheel/drag): optimistic local update + backend push.
+   *  The backend engine applies the offset on its next 20Hz tick, so the
+   *  highlight and the desktop lyrics window preview in real time. */
   setOffset: (offset: number) => void;
   addOffset: (delta: number) => void;
+  /** Backend-echo setter: local-only, never pushes IPC (avoids echo loop).
+   *  Used by usePlayerEvents to mirror the backend value (e.g. the backend
+   *  resets offset to 0 on track change). */
+  syncOffset: (offset: number) => void;
   setOnlineResults: (results: LyricSearchResult[]) => void;
   setIsSearching: (searching: boolean) => void;
   setFontSize: (size: number) => void;
@@ -66,8 +75,18 @@ export const useLyricsStore = create<LyricsState>()(
       setProgress: (progress) => set({ progress }),
       setTiming: (currentIndex, progress) => set({ currentIndex, progress }),
       setHasLyrics: (has) => set({ hasLyrics: has }),
-      setOffset: (offset) => set({ offset }),
-      addOffset: (delta) => set((s) => ({ offset: s.offset + delta })),
+      setOffset: (offset) => {
+        set({ offset });
+        // 阶段 3.1: push to the backend engine so timing (and the desktop
+        // lyrics window) actually shifts. Fire-and-forget — the 20Hz echo
+        // (syncOffset) reconciles any clamping the backend applies.
+        lyricsSetOffset(Math.round(offset)).catch((e) => logWarn('lyricsSetOffset', e));
+      },
+      addOffset: (delta) => {
+        const next = useLyricsStore.getState().offset + delta;
+        useLyricsStore.getState().setOffset(next);
+      },
+      syncOffset: (offset) => set({ offset }),
       setOnlineResults: (onlineResults) => set({ onlineResults }),
       setIsSearching: (isSearching) => set({ isSearching }),
       setFontSize: (fontSize) => set({ fontSize }),

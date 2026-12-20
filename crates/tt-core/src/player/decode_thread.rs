@@ -1,17 +1,17 @@
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
-use std::sync::Arc;
-use std::time::Instant;
 use parking_lot::Mutex;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::time::Instant;
 
 use crate::codecs::CodecRegistry;
-use crate::dsp::crossfade::CrossfadeMixer;
 use crate::dsp::DspChain;
+use crate::dsp::crossfade::CrossfadeMixer;
 use crate::output::{AudioOutput, PlaybackRing};
 use tt_common::{ErrorKind, PlaybackError, PlaybackState};
 
 use super::{
-    state_to_code, NextTrackProvider, PREBUFFER_MS, SharedCrossfadeRx, SharedOutput, SharedRing,
+    NextTrackProvider, PREBUFFER_MS, SharedCrossfadeRx, SharedOutput, SharedRing, state_to_code,
 };
 use crate::output::AtomicVolume;
 
@@ -30,24 +30,43 @@ impl super::AudioPipeline {
         crossfade_pending: Arc<AtomicBool>,
         crossfade_rx: SharedCrossfadeRx,
         next_provider: Arc<Mutex<Option<Arc<dyn NextTrackProvider>>>>,
+        device_name: Arc<Mutex<String>>,
+        cue_span: Arc<Mutex<Option<(u64, u64)>>>,
         last_error: Arc<Mutex<Option<PlaybackError>>>,
         track_path: String,
     ) -> anyhow::Result<()> {
         let registry = CodecRegistry::with_defaults();
 
-        let decoder = registry.probe(&path)
+        let decoder = registry
+            .probe(&path)
             .ok_or_else(|| anyhow::anyhow!("unsupported format: {:?}", path))?;
 
         let mut instance = decoder.open(&path)?;
         let sample_rate = instance.sample_rate();
         let channels = instance.channels();
-        let dur_ms = instance.duration_ms().unwrap_or(0);
+        let mut dur_ms = instance.duration_ms().unwrap_or(0);
+
+        // 阶段 2.4: CUE sub-track span. When set, the reported duration is the
+        // sub-track length and the decode loop stops at the end boundary; the
+        // ring keeps a zero-based read position so position_ms is relative to
+        // the sub-track start (progress bar shows in-track time).
+        let cue_end_ms: Option<u64> = cue_span.lock().map(|(_, e)| e);
+        let cue_relative = cue_end_ms.is_some();
+        if let (Some(end), Some((start, _))) = (cue_end_ms, *cue_span.lock()) {
+            if end > start {
+                dur_ms = end - start;
+            }
+        }
 
         *duration_ref.lock() = dur_ms;
 
         tracing::info!(
             "Opened: {} | {}Hz {}ch | {}ms (seek_to={}ms)",
-            path.display(), sample_rate, channels, dur_ms, seek_to_ms,
+            path.display(),
+            sample_rate,
+            channels,
+            dur_ms,
+            seek_to_ms,
         );
 
         // Attempt seek on the decoder instance
@@ -55,7 +74,11 @@ impl super::AudioPipeline {
             let target_frame = seek_to_ms * sample_rate as u64 / 1000;
             match instance.seek(target_frame) {
                 Ok(()) => {
-                    tracing::info!("Decoder seek to frame={} ({}ms) succeeded", target_frame, seek_to_ms);
+                    tracing::info!(
+                        "Decoder seek to frame={} ({}ms) succeeded",
+                        target_frame,
+                        seek_to_ms
+                    );
                 }
                 Err(e) => {
                     tracing::warn!("Decoder seek failed: {} -?fast-forwarding instead", e);
@@ -66,7 +89,10 @@ impl super::AudioPipeline {
                             Ok(Some(decoded)) => {
                                 frames_decoded += decoded.frames as u64;
                                 if start_time.elapsed().as_secs() > 5 {
-                                    tracing::warn!("Fast-forward timeout at {} frames", frames_decoded);
+                                    tracing::warn!(
+                                        "Fast-forward timeout at {} frames",
+                                        frames_decoded
+                                    );
                                     break;
                                 }
                             }
@@ -77,12 +103,21 @@ impl super::AudioPipeline {
                             }
                         }
                     }
-                    tracing::info!("Fast-forwarded {} frames in {:?}", frames_decoded, start_time.elapsed());
+                    tracing::info!(
+                        "Fast-forwarded {} frames in {:?}",
+                        frames_decoded,
+                        start_time.elapsed()
+                    );
                 }
             }
         }
 
-        let ring = Arc::new(PlaybackRing::new(sample_rate, channels, 10.0, volume.clone()));
+        let ring = Arc::new(PlaybackRing::new(
+            sample_rate,
+            channels,
+            10.0,
+            volume.clone(),
+        ));
 
         // Reconfigure shared DSP chain with actual sample rate + channels
         {
@@ -91,8 +126,10 @@ impl super::AudioPipeline {
             chain.set_channels(channels);
         }
 
-        // If we seeked, bump the ring read_pos to match output position
-        if seek_to_ms > 0 {
+        // If we seeked, bump the ring read_pos to match output position.
+        // CUE sub-tracks keep a zero-based ring position so the UI shows
+        // in-track time (阶段 2.4).
+        if seek_to_ms > 0 && !cue_relative {
             let ring_read_start = seek_to_ms * sample_rate as u64 / 1000;
             ring.seek_to_frame(ring_read_start);
         }
@@ -130,7 +167,8 @@ impl super::AudioPipeline {
 
         tracing::info!(
             "DECODE START: total_frames={total_frames:?} ring_cap={} crossfade={}ms",
-            ring.capacity_frames, cf_ms,
+            ring.capacity_frames,
+            cf_ms,
         );
 
         // Capture tokio handle before spawning decode thread
@@ -147,7 +185,8 @@ impl super::AudioPipeline {
 
             loop {
                 // Wait until ring has room (Notify-based, no sleep polling)
-                let chunk_threshold = (sample_rate as usize * channels as usize * PREBUFFER_MS as usize / 1000) / 2;
+                let chunk_threshold =
+                    (sample_rate as usize * channels as usize * PREBUFFER_MS as usize / 1000) / 2;
                 while ring_clone.free() < chunk_threshold {
                     rt_handle.block_on(ring_clone.wait_for_free(chunk_threshold));
                 }
@@ -176,10 +215,8 @@ impl super::AudioPipeline {
                                 Some(track_path_for_thread.clone()),
                             );
                             *last_error_for_thread.lock() = Some(err);
-                            state_for_thread.store(
-                                state_to_code(PlaybackState::Error),
-                                Ordering::Relaxed,
-                            );
+                            state_for_thread
+                                .store(state_to_code(PlaybackState::Error), Ordering::Relaxed);
                             break;
                         }
                     };
@@ -233,8 +270,8 @@ impl super::AudioPipeline {
                         let avail_frames = ring_clone.available();
                         let drain_budget_ms =
                             (avail_frames as u64 * 1000) / sample_rate as u64 + 3000;
-                        let drain_deadline = Instant::now()
-                            + std::time::Duration::from_millis(drain_budget_ms);
+                        let drain_deadline =
+                            Instant::now() + std::time::Duration::from_millis(drain_budget_ms);
                         loop {
                             if ring_clone.available() == 0 {
                                 tracing::info!("CROSSFADE: ring drained, signaling completion");
@@ -263,15 +300,10 @@ impl super::AudioPipeline {
                             // state/timeout between waits (e.g. detect a
                             // manual skip promptly).
                             let remaining = drain_deadline.saturating_duration_since(now);
-                            let step = std::cmp::min(
-                                remaining,
-                                std::time::Duration::from_millis(500),
-                            );
+                            let step =
+                                std::cmp::min(remaining, std::time::Duration::from_millis(500));
                             let _ = rt_handle.block_on(async {
-                                tokio::time::timeout(
-                                    step,
-                                    ring_clone.wait_until_drained(),
-                                ).await
+                                tokio::time::timeout(step, ring_clone.wait_until_drained()).await
                             });
                         }
                         // Order matters: set Stopped BEFORE clearing
@@ -283,7 +315,8 @@ impl super::AudioPipeline {
                         // no longer triggers playNext — playback stalls. Setting
                         // Stopped first guarantees the frontend sees the
                         // terminal state while crossfadeActiveRef is still true.
-                        state_for_thread.store(state_to_code(PlaybackState::Stopped), Ordering::Relaxed);
+                        state_for_thread
+                            .store(state_to_code(PlaybackState::Stopped), Ordering::Relaxed);
                         crossfade_pending_for_thread.store(false, Ordering::Relaxed);
                         break;
                     }
@@ -298,6 +331,29 @@ impl super::AudioPipeline {
                             tracing::error!("DSP error: {}", e);
                         }
                         decoded.interleaved_into(&mut interleave_buf);
+                        // 阶段 2.4: CUE end boundary — truncate the write so
+                        // not a single sample past the sub-track end enters
+                        // the ring (the ring may hold up to 10s of pre-buffer;
+                        // overshoot would play the *next* track's opening).
+                        // After the boundary the decode loop ends; the frontend
+                        // observes position >= duration - 800ms and calls
+                        // playNext(), same as a natural EOF.
+                        if let Some(end_ms) = cue_end_ms {
+                            let end_frames = end_ms * sample_rate as u64 / 1000;
+                            if frames_written >= end_frames {
+                                tracing::info!(
+                                    "CUE boundary reached at {} frames ({}ms), ending sub-track",
+                                    frames_written,
+                                    end_ms
+                                );
+                                break;
+                            }
+                            let buf_frames = (interleave_buf.len() / channels as usize) as u64;
+                            if frames_written + buf_frames > end_frames {
+                                let keep = (end_frames - frames_written) as usize;
+                                interleave_buf.truncate(keep * channels as usize);
+                            }
+                        }
                         let n = ring_clone.write(&interleave_buf);
                         frames_written += n as u64;
 
@@ -306,7 +362,8 @@ impl super::AudioPipeline {
                         if mixer.should_trigger(current_pos_ms, dur_ms) {
                             tracing::info!(
                                 "CROSSFADE: window reached at {}/{}ms, auto-triggering",
-                                current_pos_ms, dur_ms,
+                                current_pos_ms,
+                                dur_ms,
                             );
                             let next_path = next_provider_clone
                                 .lock()
@@ -342,7 +399,11 @@ impl super::AudioPipeline {
                             let elapsed = now.duration_since(start).as_secs_f32();
                             tracing::info!(
                                 "DECODE: written={} avail={}/{} free={} elapsed={:.1}s",
-                                frames_written, av, cap, ring_clone.free(), elapsed,
+                                frames_written,
+                                av,
+                                cap,
+                                ring_clone.free(),
+                                elapsed,
                             );
                             last_log = now;
                         }
@@ -364,10 +425,8 @@ impl super::AudioPipeline {
                             Some(track_path_for_thread.clone()),
                         );
                         *last_error_for_thread.lock() = Some(err);
-                        state_for_thread.store(
-                            state_to_code(PlaybackState::Error),
-                            Ordering::Relaxed,
-                        );
+                        state_for_thread
+                            .store(state_to_code(PlaybackState::Error), Ordering::Relaxed);
                         break;
                     }
                 }
@@ -376,7 +435,8 @@ impl super::AudioPipeline {
         });
 
         // Prebuffer: async wait until ring has enough frames
-        let prebuffer_frames = (sample_rate as u64 * PREBUFFER_MS / 1000) as usize * channels as usize;
+        let prebuffer_frames =
+            (sample_rate as u64 * PREBUFFER_MS / 1000) as usize * channels as usize;
         let prebuffer_timeout = tokio::time::timeout(
             std::time::Duration::from_secs(3),
             ring.wait_for_free(prebuffer_frames),
@@ -401,10 +461,17 @@ impl super::AudioPipeline {
 
         tracing::info!(
             "Prebuffer done: {} frames (target={}, capacity={})",
-            ring.available(), prebuffer_frames, ring.capacity_frames,
+            ring.available(),
+            prebuffer_frames,
+            ring.capacity_frames,
         );
 
-        let output = AudioOutput::start(ring.clone())?;
+        // 阶段 2.1: honor the requested output device when creating the stream.
+        let device_name = device_name.lock().clone();
+        let output = AudioOutput::start_on_device(
+            ring.clone(),
+            Some(device_name.as_str()).filter(|s| !s.is_empty()),
+        )?;
 
         // Store into shared slots -?pipeline can access them
         *ring_slot.lock() = Some(ring);

@@ -10,6 +10,10 @@ pub struct LyricsEngine {
     lines: Vec<LrcLine>,
     /// Global offset from LRC [offset:...] tag (ms).
     offset_ms: i32,
+    /// User-applied timing adjustment (阶段 3.1), added on top of the file's
+    /// [offset:] tag. Positive = lyrics shift later. Reset on `load` (换歌
+    /// 重置为 0，与原版千千静听行为一致) — see [`LyricsEngine::set_user_offset`].
+    user_offset_ms: i64,
     /// Current line index (None = not started or past end).
     current_index: Option<usize>,
 }
@@ -35,14 +39,19 @@ impl LyricsEngine {
         Self {
             lines: Vec::new(),
             offset_ms: 0,
+            user_offset_ms: 0,
             current_index: None,
         }
     }
 
     /// Load lyrics from a parsed LRC file.
+    ///
+    /// Also resets the user offset to 0: the adjustment belongs to the
+    /// previous track's timing, not the new one (原版行为).
     pub fn load(&mut self, lrc: LrcFile) {
         self.lines = lrc.lines;
         self.offset_ms = lrc.metadata.offset_ms;
+        self.user_offset_ms = 0;
         self.current_index = None;
     }
 
@@ -50,7 +59,21 @@ impl LyricsEngine {
     pub fn clear(&mut self) {
         self.lines.clear();
         self.offset_ms = 0;
+        self.user_offset_ms = 0;
         self.current_index = None;
+    }
+
+    /// Set the user timing adjustment in ms (阶段 3.1). Positive values make
+    /// lyrics appear later; negative values make them appear earlier.
+    pub fn set_user_offset(&mut self, ms: i64) {
+        self.user_offset_ms = ms.clamp(-60_000, 60_000);
+        // Force a re-evaluation so the UI reflects the new timing immediately.
+        self.current_index = None;
+    }
+
+    /// Current user timing adjustment (ms).
+    pub fn user_offset(&self) -> i64 {
+        self.user_offset_ms
     }
 
     /// Whether any lyrics are loaded.
@@ -60,13 +83,16 @@ impl LyricsEngine {
 
     /// Export the current lyric data as an `LrcFile` for serialization.
     ///
-    /// Metadata (title/artist/album) is left empty because the engine only
-    /// preserves timed lines and the global offset.  The returned file
-    /// round-trips perfectly through `parse_lrc`.
+    /// The user offset (阶段 3.1) is folded into the file's [offset:] tag so
+    /// the saved `.lrc` reproduces the adjusted timing with no extra state
+    /// (默认写回 — per the upgrade plan). Metadata (title/artist/album) is
+    /// left empty because the engine only preserves timed lines. The returned
+    /// file round-trips perfectly through `parse_lrc`.
     pub fn to_lrcfile(&self) -> LrcFile {
         LrcFile {
             metadata: crate::lyrics::parser::LrcMetadata {
-                offset_ms: self.offset_ms,
+                offset_ms: (self.offset_ms as i64 + self.user_offset_ms)
+                    .clamp(i32::MIN as i64, i32::MAX as i64) as i32,
                 ..Default::default()
             },
             lines: self.lines.clone(),
@@ -104,8 +130,9 @@ impl LyricsEngine {
             };
         }
 
-        // Apply offset
-        let adjusted_ms = (position_ms as i64 + self.offset_ms as i64).max(0) as u64;
+        // Apply offset: file [offset:] tag + user adjustment (阶段 3.1)
+        let adjusted_ms =
+            (position_ms as i64 + self.offset_ms as i64 + self.user_offset_ms).max(0) as u64;
 
         // Binary search for the current line
         let new_index = self.find_line(adjusted_ms);
@@ -188,11 +215,7 @@ impl LyricsEngine {
         }
         // lo is now the first line whose time > position_ms
         // so lo - 1 is the last line whose time <= position_ms
-        if lo > 0 {
-            Some(lo - 1)
-        } else {
-            None
-        }
+        if lo > 0 { Some(lo - 1) } else { None }
     }
 }
 
@@ -242,5 +265,42 @@ mod tests {
         // Line is at 10000ms, so at position 9600ms (9600+500=10100 >= 10000)
         let u = engine.update(9600);
         assert_eq!(u.index, Some(0));
+    }
+
+    /// 阶段 3.1: user offset stacks with the file offset, resets on load,
+    /// and folds into the exported LrcFile's [offset:] tag.
+    #[test]
+    fn test_user_offset() {
+        let lrc = parse_lrc("[00:10.00]Line");
+        let mut engine = LyricsEngine::new();
+        engine.load(lrc);
+
+        // Positive user offset: lyrics shift later (line appears earlier in
+        // playback time terms — at 9300ms with +1000 the adjusted time 10300
+        // crosses the 10000ms line).
+        engine.set_user_offset(1000);
+        assert_eq!(engine.user_offset(), 1000);
+        let u = engine.update(9300);
+        assert_eq!(u.index, Some(0));
+
+        // Save: the user offset folds into the [offset:] tag.
+        let exported = engine.to_lrcfile();
+        assert_eq!(exported.metadata.offset_ms, 1000);
+        let round = parse_lrc(&crate::lyrics::parser::lrcfile_to_string(&exported));
+        let mut engine2 = LyricsEngine::new();
+        engine2.load(round);
+        // The saved file reproduces the adjusted timing without extra state.
+        let u2 = engine2.update(9300);
+        assert_eq!(u2.index, Some(0));
+        assert_eq!(engine2.user_offset(), 0, "user offset resets on load");
+
+        // Negative offset delays the line: at 9300ms with -1000 → 8300 < 10000.
+        engine.set_user_offset(-1000);
+        let u3 = engine.update(9300);
+        assert_eq!(u3.index, None);
+
+        // Clamp: ±60s.
+        engine.set_user_offset(999_999);
+        assert_eq!(engine.user_offset(), 60_000);
     }
 }

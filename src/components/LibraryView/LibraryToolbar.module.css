@@ -140,3 +140,43 @@
 .spacer {
   flex: 1;
 }
+
+/* ――― 自动更新开关（阶段 4.3） ――― */
+
+.watchToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 4px 12px;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.watchToggle:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.watchToggle:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.watchToggle.watchOn {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.watchDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}

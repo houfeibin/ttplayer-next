@@ -1,0 +1,58 @@
+{
+  "name": "青瓷雅集",
+  "version": "1.0",
+  "author": "TTPlayer",
+  "description": "低饱和青绿东方器物主题，月白昼版为配套浅色",
+  "colors": {
+    "bg_primary": "#0e1614",
+    "bg_secondary": "#16201d",
+    "bg_tertiary": "#1f2c28",
+    "text_primary": "#dce8e2",
+    "text_secondary": "#7fa89a",
+    "highlight": "#e9c46a",
+    "accent": "#2a9d8f",
+    "accent_hover": "#3fb3a5",
+    "accent_light": "#a7dbd3",
+    "progress_fill": "#2a9d8f",
+    "progress_bg": "#16201d",
+    "border_color": "#2a3833",
+    "panel_bg": "#0e1614",
+    "button_bg": "#16201d",
+    "button_hover": "#1f2c28",
+    "spectrum_top": "#2a9d8f",
+    "spectrum_bottom": "#1a6b60",
+    "spectrum_peak": "#a7dbd3"
+  },
+  "colors_light": {
+    "bg_primary": "#f0f4f2",
+    "bg_secondary": "#e4ebe8",
+    "bg_tertiary": "#d6e0dc",
+    "text_primary": "#1a2622",
+    "text_secondary": "#5c7a70",
+    "highlight": "#a07d2f",
+    "accent": "#1f7a70",
+    "accent_hover": "#26948a",
+    "accent_light": "#8fc7bf",
+    "progress_fill": "#1f7a70",
+    "progress_bg": "#d6e0dc",
+    "border_color": "#c3d1cb",
+    "panel_bg": "#f0f4f2",
+    "button_bg": "#e2eae6",
+    "button_hover": "#d5e0db",
+    "spectrum_top": "#1f7a70",
+    "spectrum_bottom": "#14544c",
+    "spectrum_peak": "#8fc7bf"
+  },
+  "layout": {
+    "player_width": 327,
+    "player_height": 186,
+    "border_radius": 7
+  },
+  "fonts": {
+    "title": "'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "body": "'Segoe UI', 'Microsoft YaHei', sans-serif",
+    "mono": "Consolas, 'Courier New', monospace"
+  },
+  "backgrounds": {},
+  "images": {}
+}

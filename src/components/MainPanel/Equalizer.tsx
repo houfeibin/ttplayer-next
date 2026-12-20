@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@/components/icon';
 import {
+  eqDeleteProfile,
   eqGetBands,
+  eqListProfiles,
+  eqLoadProfile,
   eqReset,
+  eqSaveProfile,
   eqSetBand,
   eqSetPreamp,
   surroundGetWidth,
@@ -27,13 +31,37 @@ const PRESETS: Record<string, { bands: number[]; preamp: number }> = {
   Custom: { bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0 },
 };
 
+/// Preset display names (keys stay English — used as state values / backend identifiers)
+const PRESET_LABELS: Record<string, string> = {
+  Flat: '平直',
+  Rock: '摇滚',
+  Pop: '流行',
+  Classical: '古典',
+  Jazz: '爵士',
+  HipHop: '嘻哈',
+  Vocal: '人声',
+  Bass: '低音',
+  Treble: '高音',
+  Custom: '自定义',
+};
+
+/// A user-saved EQ profile (persisted backend-side to eq_profiles.json).
+interface EqProfile {
+  name: string;
+  bands: number[];
+  preamp: number;
+}
+
 export default function Equalizer() {
   const [bands, setBands] = useState<number[]>(Array(10).fill(0));
   const [preamp, setPreampState] = useState(0);
   const [activePreset, setActivePreset] = useState('Custom');
   const [surround, setSurroundState] = useState(0);
+  const [profiles, setProfiles] = useState<EqProfile[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saveName, setSaveName] = useState('');
 
-  // Load current EQ state from backend on mount
+  // Load current EQ state + user profiles from backend on mount
   useEffect(() => {
     (async () => {
       try {
@@ -41,6 +69,7 @@ export default function Equalizer() {
         if (b?.length === 10) setBands(b);
         const sw = await surroundGetWidth();
         setSurroundState(sw);
+        setProfiles(await eqListProfiles());
       } catch (e) {
         console.warn('[TTPlayer] EQ init:', e);
       }
@@ -57,6 +86,43 @@ export default function Equalizer() {
     await eqSetPreamp(p.preamp);
     for (let i = 0; i < 10; i++) {
       await eqSetBand(i, p.bands[i]);
+    }
+  }, []);
+
+  const applyProfile = useCallback(async (profile: EqProfile) => {
+    try {
+      await eqLoadProfile(profile.name);
+      setActivePreset(profile.name);
+      setBands([...profile.bands]);
+      setPreampState(profile.preamp);
+    } catch (e) {
+      console.warn('[TTPlayer] eqLoadProfile:', e);
+    }
+  }, []);
+
+  const handleSaveProfile = useCallback(async () => {
+    const name = saveName.trim();
+    if (!name) return;
+    try {
+      await eqSaveProfile(name);
+      setProfiles(await eqListProfiles());
+      setActivePreset(name);
+      setSaving(false);
+      setSaveName('');
+    } catch (e) {
+      console.warn('[TTPlayer] eqSaveProfile:', e);
+    }
+  }, [saveName]);
+
+  const handleDeleteProfile = useCallback(async (name: string, e: React.MouseEvent) => {
+    // Stop propagation so the chip's click-to-apply doesn't fire on delete.
+    e.stopPropagation();
+    try {
+      await eqDeleteProfile(name);
+      setProfiles((prev) => prev.filter((p) => p.name !== name));
+      setActivePreset((cur) => (cur === name ? 'Custom' : cur));
+    } catch (err) {
+      console.warn('[TTPlayer] eqDeleteProfile:', err);
     }
   }, []);
 
@@ -117,7 +183,7 @@ export default function Equalizer() {
             value={preamp}
             onChange={(e) => handlePreampChange(parseFloat(e.target.value))}
           />
-          <span className={styles.freqLabel}>PRE</span>
+          <span className={styles.freqLabel}>前置</span>
           <span className={styles.dbLabel}>
             {preamp > 0 ? '+' : ''}
             {preamp.toFixed(1)}
@@ -152,13 +218,75 @@ export default function Equalizer() {
           .map((name) => (
             <button
               key={name}
+              type="button"
               className={`${styles.presetBtn} ${activePreset === name ? styles.presetActive : ''}`}
               onClick={() => applyPreset(name)}
             >
-              {name}
+              {PRESET_LABELS[name] ?? name}
             </button>
           ))}
+
+        {/* User-saved profiles (阶段 4.1) — click applies, × deletes */}
+        {profiles.map((p) => (
+          <span key={p.name} className={styles.profileChipWrap}>
+            <button
+              type="button"
+              className={`${styles.presetBtn} ${activePreset === p.name ? styles.presetActive : ''}`}
+              onClick={() => applyProfile(p)}
+              title="点击应用此配置"
+            >
+              {p.name}
+            </button>
+            <button
+              type="button"
+              className={styles.profileDelete}
+              onClick={(e) => handleDeleteProfile(p.name, e)}
+              title={`删除配置 "${p.name}"`}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+
+        {/* Save-current-as-profile entry */}
+        {!saving && (
+          <button
+            type="button"
+            className={`${styles.presetBtn} ${styles.profileSaveBtn}`}
+            onClick={() => {
+              setSaving(true);
+              setSaveName('');
+            }}
+            title="将当前均衡器状态保存为配置"
+          >
+            ＋ 保存
+          </button>
+        )}
       </div>
+
+      {/* Inline save-name input (replaces window.prompt, which Tauri blocks) */}
+      {saving && (
+        <div className={styles.saveRow}>
+          <input
+            className={styles.saveInput}
+            value={saveName}
+            maxLength={64}
+            autoFocus
+            placeholder="配置名称"
+            onChange={(e) => setSaveName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void handleSaveProfile();
+              if (e.key === 'Escape') setSaving(false);
+            }}
+          />
+          <button type="button" className={styles.presetBtn} onClick={() => void handleSaveProfile()}>
+            保存
+          </button>
+          <button type="button" className={styles.presetBtn} onClick={() => setSaving(false)}>
+            取消
+          </button>
+        </div>
+      )}
 
       {/* Surround slider */}
       <div className={styles.surroundRow}>

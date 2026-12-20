@@ -73,8 +73,8 @@ fn snapshot_visible<R: Runtime>(win: &WebviewWindow<R>, snap: &WindowSnapshot) -
         let (mw, mh) = (size.width as i64, size.height as i64);
         // 窗口左上角（snap.x/y）需落在该显示器矩形左上角所在坐标范围内，
         // 同时至少保留下边缘一段在屏内（允许标题栏浮出贴顶）。
-        let corner_inside =
-            snap.x >= mx && snap.y >= my
+        let corner_inside = snap.x >= mx
+            && snap.y >= my
             && (snap.x as i64) < mx as i64 + mw
             && (snap.y as i64) < my as i64 + mh;
         let bottom_inside = (snap.y as i64) <= my as i64 + mh - 40;
@@ -130,38 +130,40 @@ pub fn install_save<R: Runtime>(win: &WebviewWindow<R>) {
 
     let last_change = last_change.clone();
     let saved_geom = saved_geom.clone();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
-        let last = last_change.load(Ordering::SeqCst);
-        if last == 0 {
-            continue; // 尚无可保存的来源（从未移动过）
-        }
-        if now.saturating_sub(last) < DEBOUNCE_MS {
-            continue; // 仍处于移动/缩放中，等待稳定
-        }
-        // 位置与上次一致则跳过（覆盖用户未变化的场景）
-        if let Ok(pos) = win_clone.outer_position() {
-            let snap = WindowSnapshot {
-                x: pos.x,
-                y: pos.y,
-                width: 0,
-                height: 0,
-            };
-            let mut sg = saved_geom.lock().unwrap();
-            if sg.as_ref() == Some(&snap) {
-                continue;
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let last = last_change.load(Ordering::SeqCst);
+            if last == 0 {
+                continue; // 尚无可保存的来源（从未移动过）
             }
-            *sg = Some(snap);
-            let snap = *sg.as_ref().unwrap();
-            drop(sg);
-            if let Err(e) = persist_snapshot(&snap) {
-                tracing::warn!("window_state: save failed: {}", e);
+            if now.saturating_sub(last) < DEBOUNCE_MS {
+                continue; // 仍处于移动/缩放中，等待稳定
             }
-            // 落盘后标记为已保存（此轮结束），下轮依靠几何不变自跳过。
+            // 位置与上次一致则跳过（覆盖用户未变化的场景）
+            if let Ok(pos) = win_clone.outer_position() {
+                let snap = WindowSnapshot {
+                    x: pos.x,
+                    y: pos.y,
+                    width: 0,
+                    height: 0,
+                };
+                let mut sg = saved_geom.lock().unwrap();
+                if sg.as_ref() == Some(&snap) {
+                    continue;
+                }
+                *sg = Some(snap);
+                let snap = *sg.as_ref().unwrap();
+                drop(sg);
+                if let Err(e) = persist_snapshot(&snap) {
+                    tracing::warn!("window_state: save failed: {}", e);
+                }
+                // 落盘后标记为已保存（此轮结束），下轮依靠几何不变自跳过。
+            }
         }
     });
 }

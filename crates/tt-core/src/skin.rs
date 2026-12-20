@@ -59,20 +59,48 @@ pub struct SkinColors {
     pub spectrum_peak: Option<String>,
 }
 
-fn default_bg_primary() -> String { "#0f061a".into() }
-fn default_bg_secondary() -> String { "#1a0f2e".into() }
-fn default_bg_tertiary() -> String { "#251540".into() }
-fn default_text_primary() -> String { "#e0d4ff".into() }
-fn default_text_secondary() -> String { "#a78bfa".into() }
-fn default_highlight() -> String { "#f5d78a".into() }
-fn default_accent() -> String { "#7c3aed".into() }
-fn default_accent_hover() -> String { "#8b5cf6".into() }
-fn default_progress_fill() -> String { "#8b5cf6".into() }
-fn default_progress_bg() -> String { "#2a1a4a".into() }
-fn default_border_color() -> String { "#3a2a5a".into() }
-fn default_panel_bg() -> String { "#0f061a".into() }
-fn default_button_bg() -> String { "#2a1a4a".into() }
-fn default_button_hover() -> String { "#3a2a5a".into() }
+fn default_bg_primary() -> String {
+    "#0f061a".into()
+}
+fn default_bg_secondary() -> String {
+    "#1a0f2e".into()
+}
+fn default_bg_tertiary() -> String {
+    "#251540".into()
+}
+fn default_text_primary() -> String {
+    "#e0d4ff".into()
+}
+fn default_text_secondary() -> String {
+    "#a78bfa".into()
+}
+fn default_highlight() -> String {
+    "#f5d78a".into()
+}
+fn default_accent() -> String {
+    "#7c3aed".into()
+}
+fn default_accent_hover() -> String {
+    "#8b5cf6".into()
+}
+fn default_progress_fill() -> String {
+    "#8b5cf6".into()
+}
+fn default_progress_bg() -> String {
+    "#2a1a4a".into()
+}
+fn default_border_color() -> String {
+    "#3a2a5a".into()
+}
+fn default_panel_bg() -> String {
+    "#0f061a".into()
+}
+fn default_button_bg() -> String {
+    "#2a1a4a".into()
+}
+fn default_button_hover() -> String {
+    "#3a2a5a".into()
+}
 
 /// Parse a `#RGB` or `#RRGGBB` hex string into `(r, g, b)`.
 /// Returns `None` for malformed input.
@@ -142,9 +170,15 @@ pub struct SkinBackground {
     pub repeat: String,
 }
 
-fn default_bg_size() -> String { "cover".into() }
-fn default_bg_position() -> String { "center".into() }
-fn default_bg_repeat() -> String { "no-repeat".into() }
+fn default_bg_size() -> String {
+    "cover".into()
+}
+fn default_bg_position() -> String {
+    "center".into()
+}
+fn default_bg_repeat() -> String {
+    "no-repeat".into()
+}
 
 /// Button image set (normal, hover, pressed, disabled states)
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -173,9 +207,15 @@ pub struct SkinLayout {
     pub border_radius: u32,
 }
 
-fn default_player_width() -> u32 { 327 }
-fn default_player_height() -> u32 { 186 }
-fn default_border_radius() -> u32 { 4 }
+fn default_player_width() -> u32 {
+    327
+}
+fn default_player_height() -> u32 {
+    186
+}
+fn default_border_radius() -> u32 {
+    4
+}
 
 impl Default for SkinLayout {
     fn default() -> Self {
@@ -198,8 +238,12 @@ pub struct SkinFonts {
     pub mono: Option<String>,
 }
 
-fn default_font_title() -> String { "'Segoe UI', 'Microsoft YaHei', sans-serif".into() }
-fn default_font_body() -> String { "'Segoe UI', 'Microsoft YaHei', sans-serif".into() }
+fn default_font_title() -> String {
+    "'Segoe UI', 'Microsoft YaHei', sans-serif".into()
+}
+fn default_font_body() -> String {
+    "'Segoe UI', 'Microsoft YaHei', sans-serif".into()
+}
 
 impl Default for SkinFonts {
     fn default() -> Self {
@@ -218,6 +262,12 @@ pub struct SkinDefinition {
     pub meta: SkinMeta,
     #[serde(default)]
     pub colors: SkinColors,
+    /// Light-edition palette (阶段：配套浅色版)。结构与 [`SkinColors`] 完全一致，
+    /// 可选 —— 缺省时浅色主题回落到内置中性灰阶 + 皮肤 accent 家族（原行为）。
+    /// 提供时整块生效：`<html data-theme="light">` 下的中性色/个性色全部取自此块，
+    /// 因此建议给出完整的 18 项配色（未给出的项使用深色默认值，与 colors 一致）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors_light: Option<SkinColors>,
     #[serde(default)]
     pub layout: SkinLayout,
     #[serde(default)]
@@ -244,6 +294,8 @@ pub struct SkinInfo {
     pub is_builtin: bool,
     /// Whether this skin has image assets
     pub has_images: bool,
+    /// 皮肤主色（accent），供选择器色点等 UI 展示使用
+    pub accent: String,
 }
 
 /// Skin manager — loads, stores, and applies skins
@@ -252,6 +304,9 @@ pub struct SkinManager {
     current_id: String,
     builtin_skins: HashMap<String, SkinDefinition>,
     skin_dir: PathBuf,
+    /// 皮肤选中态持久化文件（写入当前皮肤 id 的纯文本，风格与 theme_mode 一致）。
+    /// 生产路径为 `config_dir/ttplayer-next/current_skin`；测试指向临时目录。
+    current_skin_file: PathBuf,
 }
 
 impl SkinManager {
@@ -263,11 +318,52 @@ impl SkinManager {
             .join("ttplayer-next")
             .join("skins");
 
-        Self {
+        let mut mgr = Self {
             current: builtin["default"].clone(),
             current_id: "default".into(),
             builtin_skins: builtin,
+            current_skin_file: skin_dir
+                .parent()
+                .unwrap_or(&skin_dir)
+                .join("current_skin"),
             skin_dir,
+        };
+        // 启动时恢复上次选择的皮肤；文件缺失 / 皮肤已被删除 / 解析失败
+        // 均静默保持 default，不影响启动流程。
+        mgr.restore_persisted_skin();
+        mgr
+    }
+
+    /// 皮肤选中态持久化文件路径。
+    fn current_skin_file(&self) -> &Path {
+        &self.current_skin_file
+    }
+
+    /// 将当前皮肤 id 写入持久化文件（best-effort，失败只打日志不中断）。
+    fn persist_current_skin(&self, skin_id: &str) {
+        if let Some(parent) = self.current_skin_file.parent()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            eprintln!("[Skin] Failed to create config dir for current_skin: {}", e);
+            return;
+        }
+        if let Err(e) = std::fs::write(self.current_skin_file(), skin_id) {
+            eprintln!("[Skin] Failed to persist current skin '{}': {}", skin_id, e);
+        }
+    }
+
+    /// 读取持久化的皮肤 id 并应用。id 无效（皮肤已被删除）时由
+    /// `apply_skin` 的错误路径静默回落到 default。
+    fn restore_persisted_skin(&mut self) {
+        let Ok(content) = std::fs::read_to_string(self.current_skin_file()) else {
+            return;
+        };
+        let id = content.trim();
+        if id.is_empty() {
+            return;
+        }
+        if let Err(e) = self.apply_skin(id) {
+            eprintln!("[Skin] Failed to restore saved skin '{}': {}", id, e);
         }
     }
 
@@ -283,6 +379,11 @@ impl SkinManager {
         const ROSE_JSON: &str = include_str!("data/builtin-skins/rose/skin.json");
         const SUNSET_JSON: &str = include_str!("data/builtin-skins/sunset/skin.json");
         const GOLD_JSON: &str = include_str!("data/builtin-skins/gold/skin.json");
+        const RICE_PAPER_JSON: &str = include_str!("data/builtin-skins/rice-paper/skin.json");
+        const DEEP_SPACE_JSON: &str = include_str!("data/builtin-skins/deep-space/skin.json");
+        const CELADON_JSON: &str = include_str!("data/builtin-skins/celadon/skin.json");
+        const MONO_SLATE_JSON: &str = include_str!("data/builtin-skins/mono-slate/skin.json");
+        const CREAM_PEACH_JSON: &str = include_str!("data/builtin-skins/cream-peach/skin.json");
 
         let mut map = HashMap::new();
         for (id, json) in [
@@ -292,9 +393,16 @@ impl SkinManager {
             ("rose", ROSE_JSON),
             ("sunset", SUNSET_JSON),
             ("gold", GOLD_JSON),
+            ("rice-paper", RICE_PAPER_JSON),
+            ("deep-space", DEEP_SPACE_JSON),
+            ("celadon", CELADON_JSON),
+            ("mono-slate", MONO_SLATE_JSON),
+            ("cream-peach", CREAM_PEACH_JSON),
         ] {
             match serde_json::from_str::<SkinDefinition>(json) {
-                Ok(def) => { map.insert(id.into(), def); }
+                Ok(def) => {
+                    map.insert(id.into(), def);
+                }
                 Err(e) => {
                     eprintln!("[Skin] Failed to parse builtin skin '{}': {}", id, e);
                 }
@@ -303,21 +411,25 @@ impl SkinManager {
 
         // Ultimate fallback: if somehow none parsed, insert a minimal default.
         if !map.contains_key("default") {
-            map.insert("default".into(), SkinDefinition {
-                meta: SkinMeta {
-                    name: "紫韵经典".into(),
-                    version: "1.0".into(),
-                    author: "TTPlayer".into(),
-                    description: "默认紫色主题".into(),
-                    preview: None,
+            map.insert(
+                "default".into(),
+                SkinDefinition {
+                    meta: SkinMeta {
+                        name: "紫韵经典".into(),
+                        version: "1.0".into(),
+                        author: "TTPlayer".into(),
+                        description: "默认紫色主题".into(),
+                        preview: None,
+                    },
+                    colors: SkinColors::default(),
+                    colors_light: None,
+                    layout: SkinLayout::default(),
+                    fonts: SkinFonts::default(),
+                    backgrounds: HashMap::new(),
+                    images: HashMap::new(),
+                    custom_css: None,
                 },
-                colors: SkinColors::default(),
-                layout: SkinLayout::default(),
-                fonts: SkinFonts::default(),
-                backgrounds: HashMap::new(),
-                images: HashMap::new(),
-                custom_css: None,
-            });
+            );
         }
         map
     }
@@ -338,9 +450,41 @@ impl SkinManager {
             let skin_json = self.skin_dir.join(id).join("skin.json");
             if !skin_json.exists() {
                 self.write_skin_to_disk(id, skin)?;
+            } else if skin.colors_light.is_some() {
+                // Existing installs seeded before `colors_light` existed keep
+                // the old JSON forever (disk skins are never overwritten).
+                // Backfill merges ONLY the missing `colors_light` key into
+                // the on-disk file, leaving every other field (including any
+                // user edits) untouched.
+                self.backfill_colors_light(id, skin)?;
             }
         }
         Ok(())
+    }
+
+    /// Merge the builtin `colors_light` into an on-disk skin.json that
+    /// predates the field, without touching anything else on disk.
+    fn backfill_colors_light(&self, id: &str, skin: &SkinDefinition) -> std::io::Result<()> {
+        let path = self.skin_dir.join(id).join("skin.json");
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            return Ok(());
+        };
+        let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&content) else {
+            return Ok(());
+        };
+        if value.get("colors_light").is_some() {
+            return Ok(());
+        }
+        let Some(lc) = &skin.colors_light else {
+            return Ok(());
+        };
+        value["colors_light"] = serde_json::to_value(lc)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(&value)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?,
+        )
     }
 
     /// Write a single skin definition as `skin.json` inside `<skin_dir>/<id>/`.
@@ -365,8 +509,7 @@ impl SkinManager {
         if !dir.exists() {
             anyhow::bail!("皮肤不存在: {}", skin_id);
         }
-        std::fs::remove_dir_all(&dir)
-            .map_err(|e| anyhow::anyhow!("删除皮肤失败: {}", e))?;
+        std::fs::remove_dir_all(&dir).map_err(|e| anyhow::anyhow!("删除皮肤失败: {}", e))?;
         Ok(())
     }
 
@@ -391,7 +534,9 @@ impl SkinManager {
                                     author: skin.meta.author,
                                     description: skin.meta.description,
                                     is_builtin,
-                                    has_images: !skin.backgrounds.is_empty() || !skin.images.is_empty(),
+                                    has_images: !skin.backgrounds.is_empty()
+                                        || !skin.images.is_empty(),
+                                    accent: skin.colors.accent.clone(),
                                 });
                             }
                         }
@@ -411,6 +556,7 @@ impl SkinManager {
                     description: def.meta.description.clone(),
                     is_builtin: true,
                     has_images: !def.backgrounds.is_empty() || !def.images.is_empty(),
+                    accent: def.colors.accent.clone(),
                 });
             }
         }
@@ -439,6 +585,7 @@ impl SkinManager {
             let css = self.generate_css(&skin, Some(skin_id));
             self.current = skin;
             self.current_id = skin_id.into();
+            self.persist_current_skin(skin_id);
             return Ok(css);
         }
 
@@ -446,6 +593,7 @@ impl SkinManager {
         if let Some(skin) = self.builtin_skins.get(skin_id) {
             self.current = skin.clone();
             self.current_id = skin_id.into();
+            self.persist_current_skin(skin_id);
             Ok(self.css_variables())
         } else {
             anyhow::bail!("Skin not found: {}", skin_id)
@@ -526,7 +674,8 @@ impl SkinManager {
              \x20 --color-danger: #f87171;\n\
              \x20 --color-danger-rgb: 248, 113, 113;\n\
              \x20 --color-success: #34d399;\n\
-             \x20 --color-warning: #fbbf24;\n",
+             \x20 --color-warning: #fbbf24;\n\
+             \x20 --color-warning-rgb: 251, 191, 36;\n",
             bg_p = c.bg_primary,
             bg_s = c.bg_secondary,
             bg_t = c.bg_tertiary,
@@ -618,48 +767,128 @@ impl SkinManager {
 
         // ── Light-theme overrides ──────────────────────────────────────
         // When <html data-theme="light"> the player inverts its colour
-        // scheme: backgrounds become light, text becomes dark, while the
-        // skin's accent / spectrum / font choices are preserved so the
-        // user's personality still shows through.
+        // scheme. Two tiers:
+        //   1. If the skin ships its own `colors_light` block (same structure
+        //      as `colors`), it is used verbatim — the theme's light edition
+        //      keeps the skin's full personality (backgrounds included).
+        //   2. Otherwise fall back to the built-in neutral light scheme and
+        //      keep only the skin's accent / spectrum / font choices (original
+        //      behaviour, unchanged for all pre-existing skins).
+        let lc = skin.colors_light.as_ref();
+        let l_bg_p = lc
+            .map(|c| c.bg_primary.clone())
+            .unwrap_or_else(|| "#f2f2f2".into());
+        let l_bg_s = lc
+            .map(|c| c.bg_secondary.clone())
+            .unwrap_or_else(|| "#e8e8e8".into());
+        let l_bg_t = lc
+            .map(|c| c.bg_tertiary.clone())
+            .unwrap_or_else(|| "#dcdcdc".into());
+        let l_tx_p = lc
+            .map(|c| c.text_primary.clone())
+            .unwrap_or_else(|| "#1a1a1a".into());
+        let l_tx_rgb = parse_hex_color(&l_tx_p).unwrap_or((26, 26, 26));
+        let l_tx_s = lc
+            .map(|c| c.text_secondary.clone())
+            .unwrap_or_else(|| "#666666".into());
+        let l_hl = lc
+            .map(|c| c.highlight.clone())
+            .unwrap_or_else(|| "#333333".into());
+        let l_ac = lc
+            .map(|c| c.accent.clone())
+            .unwrap_or_else(|| c.accent.clone());
+        let l_ac_h = lc
+            .map(|c| c.accent_hover.clone())
+            .unwrap_or_else(|| c.accent_hover.clone());
+        let l_ac_rgb = parse_hex_color(&l_ac).unwrap_or(rgb);
+        let l_ac_l = match lc {
+            Some(l) => l
+                .accent_light
+                .clone()
+                .unwrap_or_else(|| lighten_hex(l_ac_rgb, 0.55)),
+            None => accent_light.clone(),
+        };
+        let l_pf = lc
+            .map(|c| c.progress_fill.clone())
+            .unwrap_or_else(|| c.progress_fill.clone());
+        let l_pb = lc
+            .map(|c| c.progress_bg.clone())
+            .unwrap_or_else(|| "#d4d4d4".into());
+        let l_bc = lc
+            .map(|c| c.border_color.clone())
+            .unwrap_or_else(|| "#d0d0d0".into());
+        let l_pan = lc
+            .map(|c| c.panel_bg.clone())
+            .unwrap_or_else(|| "#f2f2f2".into());
+        let l_bb = lc
+            .map(|c| c.button_bg.clone())
+            .unwrap_or_else(|| "#e6e6e6".into());
+        let l_bh = lc
+            .map(|c| c.button_hover.clone())
+            .unwrap_or_else(|| "#d8d8d8".into());
+        let l_spec_t = lc
+            .and_then(|c| c.spectrum_top.clone())
+            .or_else(|| c.spectrum_top.clone());
+        let l_spec_b = lc
+            .and_then(|c| c.spectrum_bottom.clone())
+            .or_else(|| c.spectrum_bottom.clone());
+        let l_spec_k = lc
+            .and_then(|c| c.spectrum_peak.clone())
+            .or_else(|| c.spectrum_peak.clone());
         css.push_str(&format!(
             ":root[data-theme=\"light\"] {{\n\
-             \x20 --bg-primary: #f2f2f2;\n\
-             \x20 --bg-secondary: #e8e8e8;\n\
-             \x20 --bg-tertiary: #dcdcdc;\n\
-             \x20 --text-primary: #1a1a1a;\n\
-             \x20 --text-primary-rgb: 26, 26, 26;\n\
-             \x20 --text-secondary: #666666;\n\
-             \x20 --highlight: #333333;\n\
+             \x20 --bg-primary: {bg_p};\n\
+             \x20 --bg-secondary: {bg_s};\n\
+             \x20 --bg-tertiary: {bg_t};\n\
+             \x20 --text-primary: {tx_p};\n\
+             \x20 --text-primary-rgb: {tx_r}, {tx_g}, {tx_b};\n\
+             \x20 --text-secondary: {tx_s};\n\
+             \x20 --highlight: {hl};\n\
              \x20 --accent: {ac};\n\
              \x20 --accent-hover: {ac_h};\n\
              \x20 --accent-rgb: {ac_r}, {ac_g}, {ac_b};\n\
              \x20 --accent-light: {ac_l};\n\
              \x20 --progress-fill: {pf};\n\
-             \x20 --progress-bg: #d4d4d4;\n\
-             \x20 --border-color: #d0d0d0;\n\
-             \x20 --panel-bg: #f2f2f2;\n\
-             \x20 --button-bg: #e6e6e6;\n\
-             \x20 --button-hover: #d8d8d8;\n\
+             \x20 --progress-bg: {pb};\n\
+             \x20 --border-color: {bc};\n\
+             \x20 --panel-bg: {pan};\n\
+             \x20 --button-bg: {bb};\n\
+             \x20 --button-hover: {bh};\n\
              \x20 --text-on-accent: #ffffff;\n\
              \x20 --color-danger: #dc2626;\n\
              \x20 --color-danger-rgb: 220, 38, 38;\n\
              \x20 --color-success: #16a34a;\n\
-             \x20 --color-warning: #d97706;\n",
-            ac = c.accent,
-            ac_h = c.accent_hover,
-            ac_r = rgb.0,
-            ac_g = rgb.1,
-            ac_b = rgb.2,
-            ac_l = accent_light,
-            pf = c.progress_fill,
+             \x20 --color-warning: #d97706;\n\
+             \x20 --color-warning-rgb: 217, 119, 6;\n",
+            bg_p = l_bg_p,
+            bg_s = l_bg_s,
+            bg_t = l_bg_t,
+            tx_p = l_tx_p,
+            tx_r = l_tx_rgb.0,
+            tx_g = l_tx_rgb.1,
+            tx_b = l_tx_rgb.2,
+            tx_s = l_tx_s,
+            hl = l_hl,
+            ac = l_ac,
+            ac_h = l_ac_h,
+            ac_r = l_ac_rgb.0,
+            ac_g = l_ac_rgb.1,
+            ac_b = l_ac_rgb.2,
+            ac_l = l_ac_l,
+            pf = l_pf,
+            pb = l_pb,
+            bc = l_bc,
+            pan = l_pan,
+            bb = l_bb,
+            bh = l_bh,
         ));
-        if let Some(ref st) = c.spectrum_top {
+        if let Some(ref st) = l_spec_t {
             css.push_str(&format!("  --spectrum-top: {};\n", st));
         }
-        if let Some(ref sb) = c.spectrum_bottom {
+        if let Some(ref sb) = l_spec_b {
             css.push_str(&format!("  --spectrum-bottom: {};\n", sb));
         }
-        if let Some(ref sp) = c.spectrum_peak {
+        if let Some(ref sp) = l_spec_k {
             css.push_str(&format!("  --spectrum-peak: {};\n", sp));
         }
         css.push_str("}\n");
@@ -771,6 +1000,7 @@ impl SkinManager {
             description: skin.meta.description.clone(),
             is_builtin: false,
             has_images: !skin.backgrounds.is_empty() || !skin.images.is_empty(),
+            accent: skin.colors.accent.clone(),
         })
     }
 }
@@ -780,12 +1010,14 @@ mod tests {
     use super::*;
 
     /// Test-only constructor with a custom skin directory.
+    /// 持久化文件也落在该临时目录内，测试互不污染、不触碰真实用户配置。
     fn make_mgr_with_dir(dir: PathBuf) -> SkinManager {
         let builtin = SkinManager::builtin_skins();
         SkinManager {
             current: builtin["default"].clone(),
             current_id: "default".into(),
             builtin_skins: builtin,
+            current_skin_file: dir.join("current_skin"),
             skin_dir: dir,
         }
     }
@@ -800,15 +1032,102 @@ mod tests {
     }
 
     #[test]
-    fn builtin_skins_loads_all_six() {
+    fn builtin_skins_loads_all_eleven() {
         let skins = SkinManager::builtin_skins();
-        assert_eq!(skins.len(), 6, "expected 6 builtin skins");
+        assert_eq!(skins.len(), 11, "expected 11 builtin skins");
         assert!(skins.contains_key("default"));
         assert!(skins.contains_key("ttplayer-blue"));
         assert!(skins.contains_key("green"));
         assert!(skins.contains_key("rose"));
         assert!(skins.contains_key("sunset"));
         assert!(skins.contains_key("gold"));
+        // 全部 11 套主题均自带 colors_light 配套浅色版。
+        for id in skins.keys() {
+            let def = &skins[id];
+            assert!(
+                def.colors_light.is_some(),
+                "{} should ship a colors_light palette",
+                id
+            );
+            let lc = def.colors_light.as_ref().unwrap();
+            // spectrum 缺省与深色版保持一致：default 深色版无 spectrum，
+            // 其浅色版同样不带；其余主题浅色版必须携带完整 spectrum。
+            if def.colors.spectrum_top.is_some() {
+                assert!(
+                    lc.spectrum_top.is_some() && lc.spectrum_peak.is_some(),
+                    "{} light palette should carry spectrum colors",
+                    id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn colors_light_drives_light_theme_block() {
+        let skins = SkinManager::builtin_skins();
+        let mgr = make_mgr_with_dir(temp_skin_dir());
+        let css = mgr.generate_css(&skins["rice-paper"], Some("rice-paper"));
+
+        // Extract the light-theme block.
+        let start = css
+            .find(":root[data-theme=\"light\"]")
+            .expect("light block must exist");
+        let light = &css[start..];
+
+        // 皮肤自带的浅色版生效：宣纸暖白底 / 深墨文字出现在浅色块中。
+        assert!(light.contains("--bg-primary: #f5f1e8;"));
+        assert!(light.contains("--text-primary: #2b2620;"));
+        assert!(light.contains("--accent: #b03a2e;"));
+        // 浅色版自带的 spectrum 也被采用。
+        assert!(light.contains("--spectrum-peak: #cf7b70;"));
+    }
+
+    #[test]
+    fn colors_light_absent_keeps_fixed_gray_fallback() {
+        // 程序构造一个不含 colors_light 的皮肤（模拟旧版第三方皮肤），
+        // 验证浅色块回落到内置中性灰阶 + 保留 accent 家族的原有行为。
+        let skins = SkinManager::builtin_skins();
+        let mut legacy = skins["default"].clone();
+        legacy.colors_light = None;
+        let mgr = make_mgr_with_dir(temp_skin_dir());
+        let css = mgr.generate_css(&legacy, Some("default"));
+
+        let start = css.find(":root[data-theme=\"light\"]").unwrap();
+        let light = &css[start..];
+        // 未提供 colors_light → 保持内置中性灰阶（原有行为不变）。
+        assert!(light.contains("--bg-primary: #f2f2f2;"));
+        assert!(light.contains("--button-hover: #d8d8d8;"));
+        // accent 家族仍保留皮肤个性。
+        assert!(light.contains("--accent: #7c3aed;"));
+    }
+
+    #[test]
+    fn builtin_colors_light_backfills_legacy_disk_seeds() {
+        let dir = temp_skin_dir();
+        let mgr = make_mgr_with_dir(dir.clone());
+        mgr.ensure_skins_on_disk().unwrap();
+
+        // 模拟 colors_light 诞生之前的存量播种：从磁盘 JSON 中删掉该键，
+        // 同时模拟用户编辑（改名），其余字段保持。
+        let path = dir.join("rose").join("skin.json");
+        let content = std::fs::read_to_string(&path).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&content).unwrap();
+        value.as_object_mut().unwrap().remove("colors_light");
+        value["name"] = serde_json::json!("我的玫瑰");
+        std::fs::write(&path, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+
+        // 再次播种 → 只回填 colors_light，不覆盖用户编辑。
+        mgr.ensure_skins_on_disk().unwrap();
+        let patched: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(
+            patched.get("colors_light").is_some(),
+            "colors_light should be backfilled"
+        );
+        assert_eq!(patched["name"], "我的玫瑰", "user edit must survive");
+        assert_eq!(patched["colors"]["accent"], "#e11d48");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -837,10 +1156,44 @@ mod tests {
     }
 
     #[test]
-    fn new_uses_default_as_current() {
-        let mgr = SkinManager::new();
+    fn fresh_manager_without_saved_choice_uses_default() {
+        // 临时目录中不存在 current_skin 文件 → 保持 default（等价于全新安装）。
+        let dir = temp_skin_dir();
+        let mgr = make_mgr_with_dir(dir.clone());
         assert_eq!(mgr.current_skin_id(), "default");
         assert_eq!(mgr.current_skin().meta.name, "紫韵经典");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn apply_skin_persists_choice_and_restores_on_next_manager() {
+        let dir = temp_skin_dir();
+        let mut mgr = make_mgr_with_dir(dir.clone());
+        mgr.apply_skin("ttplayer-blue").unwrap();
+
+        // apply_skin 落盘：文件内容 = 皮肤 id
+        let saved = std::fs::read_to_string(dir.join("current_skin")).unwrap();
+        assert_eq!(saved, "ttplayer-blue");
+
+        // 模拟重启：同一目录下新 manager 恢复上次选择
+        let mut mgr2 = make_mgr_with_dir(dir.clone());
+        mgr2.restore_persisted_skin();
+        assert_eq!(mgr2.current_skin_id(), "ttplayer-blue");
+        assert_eq!(mgr2.current_skin().colors.accent, "#4a8db7");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_falls_back_to_default_when_saved_skin_deleted() {
+        let dir = temp_skin_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        // 持久化文件指向一个已不存在的皮肤 → 静默回落 default
+        std::fs::write(dir.join("current_skin"), "ghost-skin").unwrap();
+        let mut mgr = make_mgr_with_dir(dir.clone());
+        mgr.restore_persisted_skin();
+        assert_eq!(mgr.current_skin_id(), "default");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -850,7 +1203,14 @@ mod tests {
         let dir = temp_skin_dir();
         let mgr = make_mgr_with_dir(dir.clone());
         let list = mgr.list_skins();
-        for id in &["default", "ttplayer-blue", "green", "rose", "sunset", "gold"] {
+        for id in &[
+            "default",
+            "ttplayer-blue",
+            "green",
+            "rose",
+            "sunset",
+            "gold",
+        ] {
             let found = list.iter().find(|s| s.id == *id);
             assert!(found.is_some(), "missing builtin skin: {}", id);
             assert!(found.unwrap().is_builtin, "{} should be builtin", id);
@@ -859,7 +1219,8 @@ mod tests {
 
     #[test]
     fn css_emits_accent_rgb_and_light() {
-        let mut mgr = SkinManager::new();
+        let dir = temp_skin_dir();
+        let mut mgr = make_mgr_with_dir(dir.clone());
         // default skin — accent_light is explicit in JSON
         let css = mgr.css_variables();
         assert!(
@@ -895,6 +1256,8 @@ mod tests {
         let css = mgr.apply_skin("gold").unwrap();
         assert!(css.contains("--accent-rgb: 212, 175, 55;"));
         assert!(css.contains("--accent-light: #f0e08a;"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -907,22 +1270,27 @@ mod tests {
 
     #[test]
     fn css_includes_light_theme_block() {
-        let mgr = SkinManager::new();
+        let dir = temp_skin_dir();
+        let mgr = make_mgr_with_dir(dir.clone());
         let css = mgr.css_variables();
         assert!(
             css.contains("data-theme=\"light\""),
             "CSS must contain a light-theme override block"
         );
+        // default 皮肤现在自带 colors_light → 浅色块使用其专属浅紫底，
+        // 不再是框架统一的 #f2f2f2 灰阶。
         assert!(
-            css.contains("--bg-primary: #f2f2f2;"),
-            "light block must override --bg-primary"
+            css.contains("--bg-primary: #f7f4fb;"),
+            "light block must use the skin's own light bg"
         );
         assert!(
-            css.contains("--text-primary: #1a1a1a;"),
-            "light block must override --text-primary"
+            css.contains("--text-primary: #221735;"),
+            "light block must use the skin's own light text"
         );
         // Accent should be preserved from the skin
         assert!(css.contains("--accent: #7c3aed;"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -941,7 +1309,19 @@ mod tests {
         // Directory doesn't exist yet → all 6 should be seeded.
         mgr.ensure_skins_on_disk().unwrap();
 
-        for id in &["default", "ttplayer-blue", "green", "rose", "sunset", "gold"] {
+        for id in &[
+            "default",
+            "ttplayer-blue",
+            "green",
+            "rose",
+            "sunset",
+            "gold",
+            "rice-paper",
+            "deep-space",
+            "celadon",
+            "mono-slate",
+            "cream-peach",
+        ] {
             assert!(
                 dir.join(id).join("skin.json").exists(),
                 "skin '{}' should be seeded",
@@ -950,7 +1330,7 @@ mod tests {
         }
 
         let list = mgr.list_skins();
-        assert_eq!(list.len(), 6);
+        assert_eq!(list.len(), 11);
         for s in &list {
             assert!(s.is_builtin, "{} should be is_builtin", s.id);
         }
@@ -974,8 +1354,14 @@ mod tests {
         let mgr2 = make_mgr_with_dir(dir.clone());
         mgr2.ensure_skins_on_disk().unwrap();
 
-        assert!(dir.join("rose").join("skin.json").exists(), "rose should be restored");
-        assert!(dir.join("ttplayer-blue").join("skin.json").exists(), "ttplayer-blue should be restored");
+        assert!(
+            dir.join("rose").join("skin.json").exists(),
+            "rose should be restored"
+        );
+        assert!(
+            dir.join("ttplayer-blue").join("skin.json").exists(),
+            "ttplayer-blue should be restored"
+        );
         // Default was never deleted → should still be there.
         assert!(dir.join("default").join("skin.json").exists());
 
@@ -1002,7 +1388,10 @@ mod tests {
         assert!(dir.join("ttplayer-blue").exists());
 
         mgr.delete_skin("ttplayer-blue").unwrap();
-        assert!(!dir.join("ttplayer-blue").exists(), "ttplayer-blue should be deleted");
+        assert!(
+            !dir.join("ttplayer-blue").exists(),
+            "ttplayer-blue should be deleted"
+        );
 
         // list_skins should no longer include ttplayer-blue.
         let list = mgr.list_skins();

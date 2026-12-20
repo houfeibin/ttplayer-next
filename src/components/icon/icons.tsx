@@ -417,4 +417,40 @@ export const ICON_SYMBOLS: Record<string, ReactNode> = {
   up: <path d="M12 6l6 7h-4v5h-4v-5H6l6-7z" />,
   down: <path d="M12 18l-6-7h4V6h4v5h4l-6 7z" />,
   playlist: <path d="M3 5h14v3H3V5zm0 5.5h11v3H3v-3zm0 5.5h9v3H3V16z" />,
+  // 示波器正弦波（阶段 4.4）
+  scope: (
+    <path
+      d="M2 12c2.5 0 2.5-6 5-6s2.5 12 5 12 2.5-12 5-12 2.5 6 5 6"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
+  ),
+  // 关闭可视化（眼睛加斜杠）
+  eyeOff: (
+    <>
+      <path
+        d="M3 3l18 18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7-.3.8-1 1.9-2.1 3M6.6 6.6C4 8.1 2.5 10.4 2 12c1 2.5 5 7 10 7 1.6 0 3.1-.4 4.4-1.1"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M9.9 9.9a3 3 0 0 0 4.2 4.2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </>
+  ),
 };

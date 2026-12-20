@@ -10,7 +10,7 @@
 /// provider also works without one for public content.
 use crate::lyrics::crypto::WeapiCrypto;
 use crate::lyrics::lrc_convert::yrc_to_enhanced_lrc;
-use crate::lyrics::parser::{parse_lrc, LrcFile};
+use crate::lyrics::parser::{LrcFile, parse_lrc};
 use crate::lyrics::provider::{LyricSearchResult, LyricsProvider, NETEASE_SOURCE};
 use anyhow::Result;
 use reqwest::Client;
@@ -49,7 +49,10 @@ impl NetEaseProvider {
             .header("Content-Type", "application/x-www-form-urlencoded")
             .header("Referer", BASE_URL)
             .header("User-Agent", UA)
-            .form(&[("params", params.as_str()), ("encSecKey", enc_sec_key.as_str())]);
+            .form(&[
+                ("params", params.as_str()),
+                ("encSecKey", enc_sec_key.as_str()),
+            ]);
         if !cookie.is_empty() {
             req = req.header("Cookie", cookie);
         }
@@ -135,9 +138,7 @@ impl LyricsProvider for NetEaseProvider {
             "csrf_token": ""
         })
         .to_string();
-        let json = self
-            .weapi_post("/weapi/song/lyric", &raw, cookie)
-            .await?;
+        let json = self.weapi_post("/weapi/song/lyric", &raw, cookie).await?;
         let code = json.get("code").and_then(|v| v.as_i64()).unwrap_or(0);
         if code != 200 {
             return Ok(None);
